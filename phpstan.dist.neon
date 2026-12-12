@@ -23,6 +23,12 @@ parameters:
     rememberPossiblyImpureFunctionValues: false
     checkDynamicProperties: true
     reportStaticMethodSignatures: true
+    ignoreErrors:
+        # the test of a constraint the validator is not for calls it directly: deprecated by Symfony 8.1 only
+        -
+            identifier: method.deprecated
+            path: tests/SymfonyTest.php
+            reportUnmatched: false
     exceptions:
         check:
             missingCheckedExceptionInThrows: true
