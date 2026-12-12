@@ -39,5 +39,8 @@ parameters:
             # what the validator and the forms of Symfony throw tell mistakes in the code, as their own docs treat them
             - Symfony\Component\Validator\Exception\ExceptionInterface
             - Symfony\Component\Form\Exception\ExceptionInterface
+            # a request Symfony cannot read: a bad request before anything of ours
+            - Symfony\Component\HttpFoundation\Exception\BadRequestException
+            - Symfony\Component\HttpFoundation\Exception\UnexpectedValueException
             - PHPUnit\Framework\Exception
             - SebastianBergmann\RecursionContext\InvalidArgumentException

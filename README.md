@@ -55,6 +55,24 @@ $order = Assert::hydrate(Order::class, $data, Violations::exception($data));
 
 A failure is `ValidationFailedException`, as Symfony's own validation throws; `Violations::list()` gives the list alone.
 
+## Requests and responses
+
+With [eugene-erg/assert-http](https://github.com/EugeneErg/assert-http) (`composer require eugene-erg/assert-http`), a class reads a request of Symfony from its path, its query, its headers, its cookies and its body, and writes a response; the same for an API you call with HttpClient:
+
+```php
+use EugeneErg\AssertSymfony\Http\{ClientRequestWriter, ClientResponseReader, RequestReader, ResponseWriter};
+
+// a controller
+$order = (new RequestReader())->read($request)->hydrate(ShowOrder::class);   // the parameters of the route are the path
+return (new ResponseWriter())->write(Output::of($order), 201);
+
+// an API you call
+$response = (new ClientRequestWriter($httpClient))->write(Output::of($query), 'GET', 'https://api.test/orders/{id}');
+$answer = (new ClientResponseReader())->read($response)->hydrate(OrderView::class);   // whatever the status
+```
+
+The readers take `Decoders` of your own formats, the writers an `Encoder`; `UploadedFiles::multipart()` sends an uploaded file by the name it came with.
+
 ## Messages
 
 The messages are those of Assert, in English; the translator of the validator gets them as they are. For other languages, translate the violations with [eugene-erg/assert-icu-i18n-translator](https://github.com/EugeneErg/assert-icu-i18n-translator).
