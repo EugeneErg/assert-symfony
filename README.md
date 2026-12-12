@@ -71,7 +71,7 @@ $response = (new ClientRequestWriter($httpClient))->write(Output::of($query), 'G
 $answer = (new ClientResponseReader())->read($response)->hydrate(OrderView::class);   // whatever the status
 ```
 
-The readers take `Decoders` of your own formats, the writers an `Encoder`; `UploadedFiles::multipart()` sends an uploaded file by the name it came with.
+The readers take `Decoders` of your own formats, the writers an `Encoder`; `UploadedFiles::multipart()` sends an uploaded file by the name it came with. Installed, the package tells Assert that name too, so `#[A\Extension('jpg')]` checks it and not the temporary one.
 
 ## Messages
 

@@ -26,6 +26,7 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use SplFileInfo;
 use stdClass;
+use EugeneErg\Assert\Assert;
 
 /**
  * @internal
@@ -167,5 +168,16 @@ final class HttpTest extends TestCase
         self::assertStringContainsString('filename="photo.jpg"', UploadedFiles::multipart('B')->encode(['f' => $file]));
         self::assertSame('B', UploadedFiles::multipart('B')->boundary);
         self::assertNotSame('', UploadedFiles::multipart()->boundary);
+    }
+
+    /**
+     * @throws FileException
+     */
+    public function testAssertReadsTheNameAnUploadedFileCameWith(): void
+    {
+        $file = new UploadedFile(__FILE__, 'photo.jpg', test: true);
+
+        self::assertTrue(Assert::extension(Assert::value(), ['jpg'])->validate($file));
+        self::assertFalse(Assert::extension(Assert::value(), ['php'])->validate($file));
     }
 }
