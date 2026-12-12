@@ -73,6 +73,26 @@ $answer = (new ClientResponseReader())->read($response)->hydrate(OrderView::clas
 
 The readers take `Decoders` of your own formats, the writers an `Encoder`; `UploadedFiles::multipart()` sends an uploaded file by the name it came with. Installed, the package tells Assert that name too, so `#[A\Extension('jpg')]` checks it and not the temporary one.
 
+## Controllers
+
+With `AssertBundle` in `config/bundles.php`, a controller takes a class marked `#[FromRequest]` of eugene-erg/assert-http as an argument, read from the request and checked, and answers with a `Reply`:
+
+```php
+#[FromRequest]
+final readonly class ShowOrder
+{
+    public function __construct(#[Path] #[A\Positive] public int $id, #[Query] public int $page = 1) {}
+}
+
+#[Route('/orders/{id}')]
+public function show(ShowOrder $query): Reply
+{
+    return new Reply($this->orders->view($query), 200);   // written by the attributes of its class
+}
+```
+
+A violation is a 422 whose previous is the `ValidationFailedException` of the validator, as `#[MapRequestPayload]` throws (`path.id must be greater than 0`); a body not in its format is a 400. The bundle registers a `RequestReader` and a `ResponseWriter` as services: replace them to read your own formats or write another.
+
 ## Messages
 
 The messages are those of Assert, in English; the translator of the validator gets them as they are. For other languages, translate the violations with [eugene-erg/assert-icu-i18n-translator](https://github.com/EugeneErg/assert-icu-i18n-translator).
