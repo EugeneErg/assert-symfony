@@ -26,6 +26,7 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^12.0",
+        "symfony/config": "^7.0 || ^8.0",
         "symfony/dependency-injection": "^7.0 || ^8.0",
         "symfony/form": "^7.0 || ^8.0",
         "symfony/http-client": "^7.0 || ^8.0",
@@ -36,7 +37,7 @@
     "suggest": {
         "eugene-erg/assert-icu-i18n-translator": "for the messages in the language of the request",
         "eugene-erg/assert-http": "requests and responses of Symfony and its HttpClient read and written by the attributes of a class",
-        "symfony/http-kernel": "AssertBundle: classes of #[FromRequest] as arguments of controllers, a Reply as their response"
+        "symfony/http-kernel": "AssertBundle (with symfony/config, as every application of Symfony has): classes of #[FromRequest] as arguments of controllers, a Reply as their response"
     },
     "autoload": {
         "psr-4": {
