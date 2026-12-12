@@ -1,0 +1,43 @@
+includes:
+    - vendor/phpstan/phpstan/conf/bleedingEdge.neon
+
+parameters:
+    level: max
+    paths:
+        - src
+        - tests
+    tmpDir: var/phpstan
+
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: true
+    reportAnyTypeWideningInVarTag: true
+    reportPossiblyNonexistentGeneralArrayOffset: true
+    reportPossiblyNonexistentConstantArrayOffset: true
+    reportWrongPhpDocTypeInVarTag: true
+    checkMissingCallableSignature: true
+    checkTooWideReturnTypesInProtectedAndPublicMethods: true
+    checkUninitializedProperties: true
+    checkImplicitMixed: true
+    checkBenevolentUnionTypes: true
+    checkMissingOverrideMethodAttribute: true
+    rememberPossiblyImpureFunctionValues: false
+    checkDynamicProperties: true
+    reportStaticMethodSignatures: true
+    ignoreErrors:
+        # the test of a constraint the validator is not for calls it directly: deprecated by Symfony 8.1 only
+        -
+            identifier: method.deprecated
+            path: tests/SymfonyTest.php
+            reportUnmatched: false
+    exceptions:
+        check:
+            missingCheckedExceptionInThrows: true
+            tooWideThrowType: true
+        uncheckedExceptionClasses:
+            - LogicException
+            - InvalidArgumentException
+            # what the validator and the forms of Symfony throw tell mistakes in the code, as their own docs treat them
+            - Symfony\Component\Validator\Exception\ExceptionInterface
+            - Symfony\Component\Form\Exception\ExceptionInterface
+            - PHPUnit\Framework\Exception
+            - SebastianBergmann\RecursionContext\InvalidArgumentException
