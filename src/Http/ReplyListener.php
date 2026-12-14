@@ -48,8 +48,12 @@ final readonly class ReplyListener
         $responds = $attributes->get(self::RESPONDS);
 
         if ($this->check && \is_array($responds)) {
-            $name = $attributes->get('_controller');
-            self::declared($reply, array_filter($responds, static fn(mixed $item): bool => $item instanceof Responds), \is_string($name) ? $name : 'The controller');
+            [$name, $route] = [$attributes->get('_controller'), $attributes->get('_route')];
+            self::declared($reply, array_filter($responds, static fn(mixed $item): bool => $item instanceof Responds), match (true) {
+                \is_string($name) => $name,
+                \is_string($route) => 'The controller of the route ' . $route,
+                default => 'The controller',
+            });
         }
 
         $event->setResponse($this->writer->write(Output::of($reply->data), $reply->status));
