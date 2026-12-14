@@ -38,6 +38,7 @@ final class AssertBundle extends Bundle
         $container->register(ReplyListener::class, ReplyListener::class)
             // a Reply the controller does not declare is refused in debug: in dev and in the tests
             ->setArguments([new Reference(ResponseWriter::class), '%kernel.debug%'])
+            ->addTag('kernel.event_listener', ['event' => KernelEvents::CONTROLLER_ARGUMENTS, 'method' => 'remember'])
             ->addTag('kernel.event_listener', ['event' => KernelEvents::VIEW])
         ;
         $container->register(ProblemListener::class, ProblemListener::class)

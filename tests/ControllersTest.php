@@ -6,6 +6,7 @@ namespace EugeneErg\AssertSymfony\Tests;
 
 use EugeneErg\AssertSymfony\AssertBundle;
 use Closure;
+use EugeneErg\AssertHttp\Attributes\Responds;
 use EugeneErg\AssertHttp\Problems\Error;
 use EugeneErg\AssertHttp\Problems\Problem;
 use EugeneErg\AssertSymfony\Http\ProblemException;
@@ -145,7 +146,7 @@ final class ControllersTest extends TestCase
         self::assertEquals([new Reference(ResponseWriter::class), '%kernel.debug%'], $listener->getArguments());
         self::assertEquals([new Reference(ResponseWriter::class)], $container->getDefinition(ProblemListener::class)->getArguments());
         self::assertSame(['kernel.event_listener' => [['event' => KernelEvents::EXCEPTION]]], $container->getDefinition(ProblemListener::class)->getTags());
-        self::assertSame(['kernel.event_listener' => [['event' => KernelEvents::VIEW]]], $listener->getTags());
+        self::assertSame(['kernel.event_listener' => [['event' => KernelEvents::CONTROLLER_ARGUMENTS, 'method' => 'remember'], ['event' => KernelEvents::VIEW]]], $listener->getTags());
         self::assertSame(
             [RequestReader::class, ResponseWriter::class, RequestValueResolver::class, ReplyListener::class],
             array_map(static fn(string $id): ?string => $container->getDefinition($id)->getClass(), [RequestReader::class, ResponseWriter::class, RequestValueResolver::class, ReplyListener::class]),
@@ -179,7 +180,7 @@ final class ControllersTest extends TestCase
      * @param Closure(): Reply|Closure(ShowOrder): Reply $controller
      */
     #[DataProvider('provideTheCheckOfRepliesCases')]
-    public function testTheCheckOfReplies(callable $controller, Reply $reply, bool $check, ?string $refused): void
+    public function testTheCheckOfReplies(Closure $controller, Reply $reply, bool $check, ?string $refused): void
     {
         if ($refused !== null) {
             $this->expectExceptionObject(new LogicException($refused));
@@ -187,11 +188,8 @@ final class ControllersTest extends TestCase
 
         $request = Request::create('/');
         $request->attributes->set('_controller', 'App\OrderController::show');
-        $arguments = new ControllerArgumentsEvent(self::kernel(), $controller, [], $request, HttpKernelInterface::MAIN_REQUEST);
-        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, $reply, $arguments);
-        (new ReplyListener(check: $check))($event);
 
-        self::assertSame($reply->status, $event->getResponse()?->getStatusCode());
+        self::assertSame($reply->status, self::answer(new ReplyListener(check: $check), $controller, $reply, $request));
     }
 
     /**
@@ -220,23 +218,34 @@ final class ControllersTest extends TestCase
     {
         $request = Request::create('/');
         $request->attributes->set('_controller', ['a', 'b']);
-        $controller = new Fixtures\OrderController();
-        $arguments = new ControllerArgumentsEvent(self::kernel(), $controller->bare(...), [], $request, HttpKernelInterface::MAIN_REQUEST);
 
         $this->expectExceptionObject(new LogicException('The controller answered ' . ShowOrder::class . ' with 200, which no #[Responds] of it declares: add #[Responds(' . ShowOrder::class . '::class, 200)].'));
 
-        (new ReplyListener(check: true))(new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, new Reply(new ShowOrder(1, 'r')), $arguments));
+        self::answer(new ReplyListener(check: true), (new Fixtures\OrderController())->bare(...), new Reply(new ShowOrder(1, 'r')), $request);
+    }
+
+    public function testNotRememberedUnlessToldSo(): void
+    {
+        $request = Request::create('/');
+        $controller = (new Fixtures\OrderController())->bare(...);
+        (new ReplyListener())->remember(new ControllerArgumentsEvent(self::kernel(), $controller, [], $request, HttpKernelInterface::MAIN_REQUEST));
+        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, new Reply(new ShowOrder(1, 'r')));
+        (new ReplyListener(check: true))($event);
+
+        self::assertSame(200, $event->getResponse()?->getStatusCode());
+    }
+
+    public function testOnlyTheResponds(): void
+    {
+        $request = Request::create('/');
+        $request->attributes->set('_assert_responds', ['App\View', new Responds(ShowOrder::class, 201)]);
+
+        self::assertSame(201, self::answer(new ReplyListener(check: true), null, new Reply(new ShowOrder(1, 'r'), 201), $request));
     }
 
     public function testNotCheckedUnlessToldSo(): void
     {
-        $request = Request::create('/');
-        $controller = new Fixtures\OrderController();
-        $arguments = new ControllerArgumentsEvent(self::kernel(), $controller->bare(...), [], $request, HttpKernelInterface::MAIN_REQUEST);
-        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, new Reply(new ShowOrder(1, 'r')), $arguments);
-        (new ReplyListener())($event);
-
-        self::assertSame(200, $event->getResponse()?->getStatusCode());
+        self::assertSame(200, self::answer(new ReplyListener(), (new Fixtures\OrderController())->bare(...), new Reply(new ShowOrder(1, 'r')), Request::create('/')));
     }
 
     public function testNoArgumentsNoCheck(): void
@@ -245,6 +254,25 @@ final class ControllersTest extends TestCase
         (new ReplyListener(check: true))($event);
 
         self::assertSame(200, $event->getResponse()?->getStatusCode());
+    }
+
+    /**
+     * The status the listener answers with, the controller of the request remembered first.
+     *
+     * @param null|Closure(): Reply|Closure(ShowOrder): Reply $controller
+     *
+     * @throws LogicException
+     */
+    private static function answer(ReplyListener $listener, ?Closure $controller, Reply $reply, Request $request): ?int
+    {
+        if ($controller !== null) {
+            $listener->remember(new ControllerArgumentsEvent(self::kernel(), $controller, [], $request, HttpKernelInterface::MAIN_REQUEST));
+        }
+
+        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, $reply);
+        $listener($event);
+
+        return $event->getResponse()?->getStatusCode();
     }
 
     private static function exception(Throwable $exception): ExceptionEvent

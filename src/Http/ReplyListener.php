@@ -7,6 +7,7 @@ namespace EugeneErg\AssertSymfony\Http;
 use EugeneErg\AssertHttp\Output;
 use EugeneErg\AssertHttp\Attributes\Responds;
 use LogicException;
+use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 
 /**
@@ -15,10 +16,22 @@ use Symfony\Component\HttpKernel\Event\ViewEvent;
  */
 final readonly class ReplyListener
 {
+    private const string RESPONDS = '_assert_responds';
+
     public function __construct(
         private ResponseWriter $writer = new ResponseWriter(),
         private bool $check = false,
     ) {}
+
+    /**
+     * The #[Responds] of the controller kept on the request (kernel.controller_arguments), when told to check.
+     */
+    public function remember(ControllerArgumentsEvent $event): void
+    {
+        if ($this->check) {
+            $event->getRequest()->attributes->set(self::RESPONDS, $event->getAttributes(Responds::class));
+        }
+    }
 
     /**
      * @throws LogicException data the format cannot hold, a Reply the controller does not declare
@@ -31,18 +44,19 @@ final readonly class ReplyListener
             return;
         }
 
-        $controller = $event->controllerArgumentsEvent;
+        $attributes = $event->getRequest()->attributes;
+        $responds = $attributes->get(self::RESPONDS);
 
-        if ($this->check && $controller !== null) {
-            $name = $event->getRequest()->attributes->get('_controller');
-            self::declared($reply, $controller->getAttributes(Responds::class), \is_string($name) ? $name : 'The controller');
+        if ($this->check && \is_array($responds)) {
+            $name = $attributes->get('_controller');
+            self::declared($reply, array_filter($responds, static fn(mixed $item): bool => $item instanceof Responds), \is_string($name) ? $name : 'The controller');
         }
 
         $event->setResponse($this->writer->write(Output::of($reply->data), $reply->status));
     }
 
     /**
-     * @param list<Responds> $responds
+     * @param array<Responds> $responds
      *
      * @throws LogicException a Reply none of them declares
      */
