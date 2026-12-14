@@ -224,6 +224,20 @@ final class ControllersTest extends TestCase
         self::answer(new ReplyListener(check: true), (new Fixtures\OrderController())->bare(...), new Reply(new ShowOrder(1, 'r')), $request);
     }
 
+    public function testAClosure(): void
+    {
+        $request = Request::create('/');
+        $request->attributes->set('_controller', static fn(): null => null);
+        $request->attributes->set('_route', 'orders.show');
+        $listener = new ReplyListener(check: true);
+
+        self::assertSame(201, self::answer($listener, #[Responds(ShowOrder::class, 201)] static fn(): Reply => new Reply(new ShowOrder(1, 'r'), 201), new Reply(new ShowOrder(1, 'r'), 201), $request));
+
+        $this->expectExceptionObject(new LogicException('The controller of the route orders.show answered ' . ShowOrder::class . ' with 200, which no #[Responds] of it declares: add #[Responds(' . ShowOrder::class . '::class, 200)].'));
+
+        self::answer($listener, static fn(): Reply => new Reply(new ShowOrder(1, 'r')), new Reply(new ShowOrder(1, 'r')), $request);
+    }
+
     public function testNotRememberedUnlessToldSo(): void
     {
         $request = Request::create('/');
