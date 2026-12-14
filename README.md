@@ -91,7 +91,9 @@ public function show(ShowOrder $query): Reply
 }
 ```
 
-A violation is a 422 whose previous is the `ValidationFailedException` of the validator, as `#[MapRequestPayload]` throws (`path.id must be greater than 0`); a body not in its format is a 400. The bundle registers a `RequestReader` and a `ResponseWriter` as services: replace them to read your own formats or write another.
+A violation is answered with a 422, a body not in its format with a 400, both as a `Problem` of eugene-erg/assert-http in `application/problem+json` (RFC 9457): `errors` of `{in, pointer, code, detail}`, as `{"in": "path", "pointer": "/id", "code": "greaterThan", "detail": "path.id must be greater than 0"}`. The bundle writes only these, by its `ProblemException` (whose previous is the `ValidationFailedException` of the validator): other exceptions, `#[MapRequestPayload]` among them, are left as the application writes them.
+
+A controller declares what it answers with `#[Responds(OrderView::class, 201)]` of eugene-erg/assert-http, as many as it has; in debug (`kernel.debug`: dev and the tests) a `Reply` none of them declares is a `LogicException`, so the document of the route says what it answers. The bundle registers a `RequestReader` and a `ResponseWriter` as services: replace them to read your own formats or write another.
 
 ## Messages
 
