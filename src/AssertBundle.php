@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertSymfony;
 
+use EugeneErg\AssertSymfony\Http\ProblemListener;
 use EugeneErg\AssertSymfony\Http\ReplyListener;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\RequestValueResolver;
@@ -15,7 +16,8 @@ use Symfony\Component\HttpKernel\Bundle\Bundle;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Classes of #[FromRequest] as arguments of controllers, and a Reply as their response. Its services can be
+ * Classes of #[FromRequest] as arguments of controllers, a Reply as their response, the requests they refuse as
+ * Problems (application/problem+json). Its services can be
  * replaced: a RequestReader with decoders of your own, a ResponseWriter with another encoder.
  *
  *     // config/bundles.php
@@ -34,8 +36,14 @@ final class AssertBundle extends Bundle
             ->addTag('controller.argument_value_resolver', ['priority' => 150])
         ;
         $container->register(ReplyListener::class, ReplyListener::class)
-            ->setArguments([new Reference(ResponseWriter::class)])
+            // a Reply the controller does not declare is refused in debug: in dev and in the tests
+            ->setArguments([new Reference(ResponseWriter::class), '%kernel.debug%'])
+            ->addTag('kernel.event_listener', ['event' => KernelEvents::CONTROLLER_ARGUMENTS, 'method' => 'remember'])
             ->addTag('kernel.event_listener', ['event' => KernelEvents::VIEW])
+        ;
+        $container->register(ProblemListener::class, ProblemListener::class)
+            ->setArguments([new Reference(ResponseWriter::class)])
+            ->addTag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION])
         ;
     }
 }
