@@ -10,7 +10,11 @@
     },
     "tmpDir": "var/infection",
     "mutators": {
-        "@default": true
+        "@default": true,
+        // the tests have both the bridge and the console: an application without one of them cannot be made here
+        "LogicalOr": {
+            "ignore": ["EugeneErg\\AssertSymfony\\AssertBundle::loadExtension"]
+        }
     },
     "minMsi": 100,
     "minCoveredMsi": 100

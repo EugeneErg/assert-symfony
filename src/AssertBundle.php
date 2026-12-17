@@ -9,10 +9,16 @@ use EugeneErg\AssertSymfony\Http\ReplyListener;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\RequestValueResolver;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
+use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
+use EugeneErg\AssertSymfony\OpenApi\DocumentCommand;
+use EugeneErg\AssertSymfony\OpenApi\RouteDescriber;
 use Override;
+use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
-use Symfony\Component\HttpKernel\Bundle\Bundle;
+use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
@@ -22,8 +28,20 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *
  *     // config/bundles.php
  *     EugeneErg\AssertSymfony\AssertBundle::class => ['all' => true],
+ *
+ * With eugene-erg/assert-open-api and symfony/console, the command assert:openapi writes the document of OpenAPI
+ * of the routes, as config/packages/assert.yaml says:
+ *
+ *     assert:
+ *         openapi:
+ *             path: '%kernel.project_dir%/openapi.json'
+ *             title: Shop
+ *             version: 1.0.0
+ *             openapi: '3.1'
+ *             security_schemes: { bearer: { type: bearer, format: JWT } }
+ *             firewalls: { '^/api': bearer }
  */
-final class AssertBundle extends Bundle
+final class AssertBundle extends AbstractBundle
 {
     #[Override]
     public function build(ContainerBuilder $container): void
@@ -44,6 +62,56 @@ final class AssertBundle extends Bundle
         $container->register(ProblemListener::class, ProblemListener::class)
             ->setArguments([new Reference(ResponseWriter::class)])
             ->addTag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION])
+        ;
+    }
+
+    #[Override]
+    public function configure(DefinitionConfigurator $definition): void
+    {
+        $definition->rootNode()
+            ->children()
+            ->arrayNode('openapi')
+            ->addDefaultsIfNotSet()
+            ->children()
+            ->scalarNode('path')->defaultValue('%kernel.project_dir%/openapi.json')->end()
+            ->scalarNode('title')->defaultValue('API')->end()
+            ->scalarNode('version')->defaultValue('1.0.0')->end()
+            ->scalarNode('openapi')->defaultValue('3.1')->end()
+            ->arrayNode('security_schemes')->useAttributeAsKey('name')->variablePrototype()->end()->end()
+            ->arrayNode('firewalls')->useAttributeAsKey('pattern')->scalarPrototype()->end()->end()
+            ->end()
+            ->end()
+            ->end()
+        ;
+    }
+
+    /**
+     * @param array<array-key, mixed> $config
+     */
+    #[Override]
+    public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
+    {
+        // the command needs the bridge and the console, which an application may have or not
+        if (!class_exists(DocumentBuilder::class) || !class_exists(Command::class)) {
+            return;
+        }
+
+        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>}} $config as configure() makes it */
+        $openapi = $config['openapi'];
+        $builder->register(RouteDescriber::class, RouteDescriber::class)
+            ->setArguments([$openapi['firewalls'], new Reference(RequestReader::class), new Reference(ResponseWriter::class)])
+        ;
+        $builder->register(DocumentCommand::class, DocumentCommand::class)
+            ->setArguments([
+                new Reference('router'),
+                new Reference(RouteDescriber::class),
+                $openapi['path'],
+                $openapi['title'],
+                $openapi['version'],
+                $openapi['openapi'],
+                $openapi['security_schemes'],
+            ])
+            ->addTag('console.command')
         ;
     }
 }
