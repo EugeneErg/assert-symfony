@@ -107,6 +107,25 @@ $described->warnings;   // a route of any method, a granted route no firewall ta
 
 A route of optional variables at its end (`/blog/{page}` with a default) is one path each, `/blog/{page}` and `/blog`, of one name; an important variable (`{!page}`) is not optional. The patterns of the variables go to the requirements, HEAD beside GET is left out, the tag is the controller without `Controller`. The request class is the argument of `#[FromRequest]`; its body is read in what the `RequestReader` consumes, or in multipart/form-data when it takes files. `#[IsGranted]` of the method and its class gives the access in the scheme of the first firewall whose pattern takes the path: `ROLE_*` are its roles, a permission of a voter or an expression may deny, `PUBLIC_ACCESS` leaves it open.
 
+### The document in the repository
+
+With symfony/console too, `bin/console assert:openapi` writes the document, as `config/packages/assert.yaml` says:
+
+```yaml
+assert:
+    openapi:
+        path: '%kernel.project_dir%/openapi.json'   # or .yaml
+        title: Shop
+        version: 1.0.0
+        openapi: '3.1'                              # 3.0, 3.1, 3.2
+        security_schemes:
+            bearer: { type: bearer, format: JWT }   # basic, apiKey (name, in), openIdConnect (url)
+        firewalls:
+            '^/api': bearer
+```
+
+It prints the warnings of the routes and the rules the document is looser than. Commit the file, so a change of the API shows in the review; in CI, `bin/console assert:openapi --check` fails while the file is behind the code.
+
 ## Messages
 
 The messages are those of Assert, in English; the translator of the validator gets them as they are. For other languages, translate the violations with [eugene-erg/assert-icu-i18n-translator](https://github.com/EugeneErg/assert-icu-i18n-translator).
