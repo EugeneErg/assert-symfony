@@ -27,4 +27,12 @@ final class ProfileController
 
     #[Responds(status: 204)]
     public function __invoke(): void {}
+
+    /**
+     * Shows the profile.
+     *
+     * Of the user signed in.
+     */
+    #[Responds(status: 204)]
+    public function documented(): void {}
 }

@@ -12,11 +12,13 @@ use EugeneErg\AssertHttp\Files;
 use EugeneErg\AssertHttp\ReadsRequests;
 use EugeneErg\AssertHttp\WritesResponses;
 use EugeneErg\AssertOpenApi\Http\Access;
+use EugeneErg\AssertOpenApi\Http\Docblock;
 use EugeneErg\AssertOpenApi\Http\Requirement;
 use EugeneErg\AssertOpenApi\Http\ResponseDescription;
 use EugeneErg\AssertOpenApi\Http\RouteDescription;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
+use LogicException;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionFunctionAbstract;
@@ -35,7 +37,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * ("/blog/{page}" and "/blog"), of one name; the patterns
  * of its variables go to the requirements; HEAD beside GET is left out, a route of any method is left out with a
  * warning. Access comes from #[IsGranted] of the controller and its class, in the security scheme of the first
- * firewall whose pattern takes the path.
+ * firewall whose pattern takes the path; a granted route no firewall takes is an error. The summary and the
+ * description of an operation come from the PHPDoc of its controller.
  *
  *     $described = (new RouteDescriber(firewalls: ['^/api' => 'bearer']))->describe($router->getRouteCollection());
  */
@@ -53,10 +56,14 @@ final readonly class RouteDescriber
         private WritesResponses $writer = new ResponseWriter(),
     ) {}
 
+    /**
+     * @throws LogicException the routes granted by #[IsGranted] whose path no firewall given takes, all of them
+     */
     public function describe(RouteCollection $routes): Described
     {
         $described = [];
         $warnings = [];
+        $errors = [];
 
         foreach ($routes->all() as $name => $route) {
             $controller = self::controller($route->getDefault('_controller'));
@@ -77,7 +84,8 @@ final readonly class RouteDescriber
                 $methods = array_values(array_diff($methods, ['head']));
             }
 
-            $access = $this->access($route, $controller, $name, $warnings);
+            $access = $this->access($route, $controller, $name, $errors);
+            $docblock = Docblock::of($controller);
 
             foreach (self::paths($route) as $path) {
                 $described[] = new RouteDescription(
@@ -90,8 +98,14 @@ final readonly class RouteDescriber
                     $this->responses($controller),
                     $access,
                     tags: $controller instanceof ReflectionMethod ? [preg_replace('{Controller$}', '', $controller->getDeclaringClass()->getShortName()) ?? ''] : [],
+                    summary: $docblock->summary,
+                    description: $docblock->description,
                 );
             }
+        }
+
+        if ($errors !== []) {
+            throw new LogicException(implode("\n", $errors));
         }
 
         return new Described($described, $warnings);
@@ -190,11 +204,12 @@ final readonly class RouteDescriber
 
     /**
      * Who the route lets in, by #[IsGranted] of the controller and its class: a role is a role of the scheme, any
-     * other attribute (a permission of a voter, an expression) may deny.
+     * other attribute (a permission of a voter, an expression) may deny. A granted route no firewall takes is an
+     * error: the document would call it open.
      *
-     * @param list<string> $warnings
+     * @param list<string> $errors
      */
-    private function access(Route $route, ReflectionFunctionAbstract $controller, string $name, array &$warnings): ?Access
+    private function access(Route $route, ReflectionFunctionAbstract $controller, string $name, array &$errors): ?Access
     {
         $granted = $controller->getAttributes(IsGranted::class);
 
@@ -232,7 +247,7 @@ final readonly class RouteDescriber
             }
         }
 
-        $warnings[] = \sprintf('The route %s is granted by #[IsGranted], and no firewall given takes its path %s: it is described as open.', $name, $route->getPath());
+        $errors[] = \sprintf('The route %s is granted by #[IsGranted], and no firewall given takes its path %s: give the firewall its security scheme.', $name, $route->getPath());
 
         return null;
     }

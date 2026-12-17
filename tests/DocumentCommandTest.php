@@ -72,10 +72,11 @@ final class DocumentCommandTest extends TestCase
         self::assertStringContainsString('openapi.json is written: 2 routes.', self::text($tester));
         self::assertStringContainsString('The document does not say iban of Account.iban: no JSON Schema keyword', self::text($tester));
 
-        /** @var array{openapi: string, info: array<string, string>, components: array{securitySchemes: array<string, mixed>}} $document what the file holds */
+        /** @var array{openapi: string, info: array<string, string>, servers: list<array<string, string>>, components: array{securitySchemes: array<string, mixed>}} $document what the file holds */
         $document = json_decode((string) file_get_contents($path), true);
 
         self::assertSame(['3.1.0', ['title' => 'Shop', 'version' => '2.0'], ['bearer' => ['type' => 'http', 'scheme' => 'bearer']]], [$document['openapi'], $document['info'], $document['components']['securitySchemes']]);
+        self::assertSame([['url' => 'https://api.example.com'], ['url' => 'https://staging.example.com', 'description' => 'Staging']], $document['servers']);
         self::assertSame(0, $tester->execute(['--check' => true]));
         self::assertStringContainsString('openapi.json is the document of the routes.', self::text($tester));
     }
@@ -97,10 +98,10 @@ final class DocumentCommandTest extends TestCase
 
     public function testAnotherFileAndVersion(): void
     {
-        $tester = new CommandTester(self::command($this->directory . '/openapi.json', '3.0.3'));
+        $tester = new CommandTester(self::command($this->directory . '/openapi.json', '3.0.3', servers: []));
 
         self::assertSame(0, $tester->execute(['path' => $this->directory . '/openapi.yaml']));
-        self::assertStringStartsWith("openapi: 3.0.3\n", (string) file_get_contents($this->directory . '/openapi.yaml'));
+        self::assertStringStartsWith("openapi: 3.0.3\ninfo:\n  title: Shop\n  version: \"2.0\"\npaths:", (string) file_get_contents($this->directory . '/openapi.yaml'));
         self::assertFileDoesNotExist($this->directory . '/openapi.json');
     }
 
@@ -130,7 +131,7 @@ final class DocumentCommandTest extends TestCase
         $container = self::load([]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), '%kernel.project_dir%/openapi.json', 'API', '1.0.0', '3.1', []],
+            [new Reference('router'), new Reference(RouteDescriber::class), '%kernel.project_dir%/openapi.json', 'API', '1.0.0', '3.1', [], []],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['console.command' => [[]]], $container->getDefinition(DocumentCommand::class)->getTags());
@@ -143,10 +144,11 @@ final class DocumentCommandTest extends TestCase
             'openapi' => '3.0',
             'security_schemes' => ['bearer' => ['type' => 'bearer', 'format' => 'JWT']],
             'firewalls' => ['^/api' => 'bearer'],
+            'servers' => ['https://api.example.com', ['url' => 'https://staging.example.com', 'description' => 'Staging']],
         ]]]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']]],
+            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']]],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['^/api' => 'bearer'], $container->getDefinition(RouteDescriber::class)->getArgument(0));
@@ -168,9 +170,10 @@ final class DocumentCommandTest extends TestCase
     }
 
     /**
-     * @param null|array<string, Route> $routes
+     * @param null|array<string, Route>                                $routes
+     * @param null|list<array{url: string, description?: null|string}> $servers
      */
-    private static function command(string $path, string $openapi = '3.1', ?array $routes = null): DocumentCommand
+    private static function command(string $path, string $openapi = '3.1', ?array $routes = null, ?array $servers = null): DocumentCommand
     {
         $collection = new RouteCollection();
 
@@ -189,6 +192,7 @@ final class DocumentCommandTest extends TestCase
             '2.0',
             $openapi,
             ['bearer' => ['type' => 'bearer']],
+            $servers ?? [['url' => 'https://api.example.com'], ['url' => 'https://staging.example.com', 'description' => 'Staging']],
         );
     }
 
