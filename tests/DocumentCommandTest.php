@@ -27,6 +27,7 @@ use Symfony\Component\Routing\Loader\ClosureLoader;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\Router;
+use EugeneErg\AssertSymfony\Http\Action;
 
 /**
  * @internal
@@ -34,6 +35,7 @@ use Symfony\Component\Routing\Router;
 #[CoversClass(DocumentCommand::class)]
 #[CoversClass(AssertBundle::class)]
 #[UsesClass(RouteDescriber::class)]
+#[UsesClass(Action::class)]
 #[UsesClass(Described::class)]
 #[UsesClass(RequestReader::class)]
 #[UsesClass(ResponseWriter::class)]
