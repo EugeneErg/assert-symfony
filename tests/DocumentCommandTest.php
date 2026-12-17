@@ -18,6 +18,9 @@ use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Console\Output\OutputInterface;
+use EugeneErg\AssertSymfony\OpenApi\BaseDocument;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Exception\OutOfBoundsException;
@@ -28,6 +31,7 @@ use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\Router;
 use EugeneErg\AssertSymfony\Http\Action;
+use EugeneErg\AssertSymfony\OpenApi\YamlDecoder;
 
 /**
  * @internal
@@ -40,8 +44,27 @@ use EugeneErg\AssertSymfony\Http\Action;
 #[UsesClass(RequestReader::class)]
 #[UsesClass(ResponseWriter::class)]
 #[UsesClass(ReplyListener::class)]
+#[CoversClass(BaseDocument::class)]
+#[CoversClass(YamlDecoder::class)]
 final class DocumentCommandTest extends TestCase
 {
+    /** an older document: the route account described anew, with a schema only it needed, a path the routes have not */
+    private const string LEGACY = <<<'JSON'
+        {
+            "openapi": "3.1.0",
+            "info": {"title": "Old", "version": "1"},
+            "paths": {
+                "/api/account": {
+                    "get": {"responses": {"200": {"description": "Old", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OldAccount"}}}}}},
+                    "post": {"responses": {"204": {"description": "Made"}}}
+                },
+                "/legacy": {"get": {"responses": {"204": {"description": "Gone"}}}}
+            },
+            "info": {"title": "Old twice, which JSON reads and YAML does not", "version": "1"},
+            "components": {"schemas": {"OldAccount": {"type": "object"}}}
+        }
+        JSON;
+
     private string $directory = '';
 
     #[Override]
@@ -98,6 +121,88 @@ final class DocumentCommandTest extends TestCase
         self::assertSame('{}', file_get_contents($path));
     }
 
+    /**
+     * @throws RuntimeException
+     */
+    public function testLaidIntoABase(): void
+    {
+        $path = $this->directory . '/openapi.json';
+        $base = $this->base('legacy.json', self::LEGACY);
+        $tester = new CommandTester(self::command($path));
+
+        self::assertSame(0, $tester->execute(['--base' => $base]));
+        self::assertStringContainsString('The routes replace 2 of the base', self::text($tester));
+        self::assertStringContainsString('(-v lists them).', self::text($tester));
+
+        /** @var array{paths: array<string, array<string, mixed>>, components: array{schemas?: array<string, mixed>}} $document what the file holds */
+        $document = json_decode((string) file_get_contents($path), true);
+
+        self::assertSame(['/api/account', '/legacy', '/api/roles'], array_keys($document['paths']));
+        self::assertSame(['get', 'post'], array_keys($document['paths']['/api/account'] ?? []));
+        self::assertArrayNotHasKey('OldAccount', $document['components']['schemas'] ?? []);
+
+        self::assertSame(0, $tester->execute(['--base' => $base, '--check' => true], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]));
+        self::assertStringContainsString('openapi.json is the document of the routes.', self::text($tester));
+        self::assertStringContainsString(': GET /api/account', self::text($tester));
+        self::assertSame(1, $tester->execute(['--check' => true]));
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    public function testABaseOfTheConfigurationInYaml(): void
+    {
+        $base = $this->base('legacy.yaml', "openapi: 3.1.0\ninfo: { title: Old, version: '1' }\npaths:\n  /legacy: { get: { responses: { '204': { description: Gone } } } }\n");
+        $tester = new CommandTester(self::command($this->directory . '/openapi.yaml', base: $base));
+
+        self::assertSame(0, $tester->execute([]));
+        self::assertStringContainsString('/legacy:', (string) file_get_contents($this->directory . '/openapi.yaml'));
+        self::assertSame(0, $tester->execute(['--base' => '']));
+        self::assertStringNotContainsString('/legacy:', (string) file_get_contents($this->directory . '/openapi.yaml'));
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    #[DataProvider('provideABaseRefusedCases')]
+    public function testABaseRefused(string $name, string $content, string $error): void
+    {
+        $path = $this->directory . '/openapi.json';
+        $base = $name === '' ? $this->directory . '/none.json' : $this->base($name, $content);
+        $tester = new CommandTester(self::command($path));
+
+        self::assertSame(1, $tester->execute(['--base' => $base]));
+        self::assertStringContainsString($error, self::text($tester));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideABaseRefusedCases(): iterable
+    {
+        yield 'the document written' => ['openapi.json', self::LEGACY, 'is the document written: give the older document, kept apart'];
+
+        yield 'none' => ['', '', 'Cannot read the base'];
+
+        yield 'not YAML' => ['legacy.yaml', 'a: [b', 'base: Document is not valid YAML'];
+
+        yield 'YAML of no map' => ['legacy.yml', '- a', 'base: Document must be a mapping at the top level, got array.'];
+
+        yield 'not one document with the routes' => ['legacy.json', '{"openapi": "3.0.3", "info": {"title": "Old", "version": "1"}, "paths": {}}', 'base.openapi: '];
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    public function testTheWarningsOfTheMerge(): void
+    {
+        $base = $this->base('legacy.json', '{"openapi": "3.1.0", "info": {"title": "Old", "version": "1"}, "paths": {"/api/account/{account}": {"parameters": [{"name": "account", "in": "path", "required": true, "schema": {"type": "string"}}], "get": {"responses": {"204": {"description": "Old"}}}, "delete": {"responses": {"204": {"description": "Gone"}}}}}}');
+        $tester = new CommandTester(self::command($this->directory . '/openapi.json', routes: ['account' => new Route('/api/account/{id}', ['_controller' => AccountController::class . '::show'], methods: ['GET'])]));
+
+        self::assertSame(0, $tester->execute(['--base' => $base]));
+        self::assertStringContainsString('The routes have /api/account/{id} where the base has /api/account/{account}', self::text($tester));
+    }
+
     public function testAnotherFileAndVersion(): void
     {
         $tester = new CommandTester(self::command($this->directory . '/openapi.json', '3.0.3', servers: []));
@@ -133,7 +238,7 @@ final class DocumentCommandTest extends TestCase
         $container = self::load([]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), '%kernel.project_dir%/openapi.json', 'API', '1.0.0', '3.1', [], []],
+            [new Reference('router'), new Reference(RouteDescriber::class), '%kernel.project_dir%/openapi.json', 'API', '1.0.0', '3.1', [], [], null],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['console.command' => [[]]], $container->getDefinition(DocumentCommand::class)->getTags());
@@ -147,13 +252,22 @@ final class DocumentCommandTest extends TestCase
             'security_schemes' => ['bearer' => ['type' => 'bearer', 'format' => 'JWT']],
             'firewalls' => ['^/api' => 'bearer'],
             'servers' => ['https://api.example.com', ['url' => 'https://staging.example.com', 'description' => 'Staging']],
+            'base' => 'docs/legacy.json',
         ]]]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']]],
+            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']], 'docs/legacy.json'],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['^/api' => 'bearer'], $container->getDefinition(RouteDescriber::class)->getArgument(0));
+    }
+
+    private function base(string $name, string $content): string
+    {
+        is_dir($this->directory) || mkdir($this->directory);
+        file_put_contents($this->directory . '/' . $name, $content);
+
+        return $this->directory . '/' . $name;
     }
 
     /**
@@ -175,7 +289,7 @@ final class DocumentCommandTest extends TestCase
      * @param null|array<string, Route>                                $routes
      * @param null|list<array{url: string, description?: null|string}> $servers
      */
-    private static function command(string $path, string $openapi = '3.1', ?array $routes = null, ?array $servers = null): DocumentCommand
+    private static function command(string $path, string $openapi = '3.1', ?array $routes = null, ?array $servers = null, ?string $base = null): DocumentCommand
     {
         $collection = new RouteCollection();
 
@@ -195,6 +309,7 @@ final class DocumentCommandTest extends TestCase
             $openapi,
             ['bearer' => ['type' => 'bearer']],
             $servers ?? [['url' => 'https://api.example.com'], ['url' => 'https://staging.example.com', 'description' => 'Staging']],
+            $base,
         );
     }
 
