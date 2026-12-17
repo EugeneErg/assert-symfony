@@ -46,4 +46,10 @@ final readonly class RequestReader implements ReadsRequests
             $files,
         );
     }
+
+    #[Override]
+    public function consumes(): array
+    {
+        return $this->decoders->consumed();
+    }
 }
