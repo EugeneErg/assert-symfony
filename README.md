@@ -141,9 +141,12 @@ assert:
             '^/api': bearer
         servers:
             - { url: 'https://api.example.com', description: Production }   # or just the url
+        base: '%kernel.project_dir%/legacy.json'    # an older document, see below; null by default
 ```
 
 It prints the warnings of the routes and the rules the document is looser than. Commit the file, so a change of the API shows in the review; in CI, `bin/console assert:openapi --check` fails while the file is behind the code.
+
+An application moving to this package a controller at a time keeps the document of the others: `base` (or `--base legacy.json`) is an older document, by hand or of another generator (NelmioApiDocBundle), JSON or YAML, the routes are laid into. What the routes describe replaces it there; what they do not stays as the base has it; the components only the replaced operations needed leave. The command says how many it replaced (`-v` lists them), and refuses what cannot be one document (another schema of the same name, another version of OpenAPI) naming the place and the way out. The base is a file of its own, never the document written. YAML is read by ext-yaml, or by symfony/yaml without it.
 
 ## Messages
 

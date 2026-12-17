@@ -42,6 +42,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *             security_schemes: { bearer: { type: bearer, format: JWT } }
  *             firewalls: { '^/api': bearer }
  *             servers: [{ url: 'https://api.example.com', description: Production }]
+ *             base: '%kernel.project_dir%/legacy.json'   # an older document the routes are laid into
  */
 final class AssertBundle extends AbstractBundle
 {
@@ -82,6 +83,7 @@ final class AssertBundle extends AbstractBundle
             ->scalarNode('title')->defaultValue('API')->end()
             ->scalarNode('version')->defaultValue('1.0.0')->end()
             ->scalarNode('openapi')->defaultValue('3.1')->end()
+            ->scalarNode('base')->defaultNull()->end()
             ->arrayNode('security_schemes')->useAttributeAsKey('name')->variablePrototype()->end()->end()
             ->arrayNode('firewalls')->useAttributeAsKey('pattern')->scalarPrototype()->end()->end()
             ->arrayNode('servers')
@@ -110,7 +112,7 @@ final class AssertBundle extends AbstractBundle
             return;
         }
 
-        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>, servers: list<array{url: string, description: null|string}>}} $config as configure() makes it */
+        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, base: null|string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>, servers: list<array{url: string, description: null|string}>}} $config as configure() makes it */
         $openapi = $config['openapi'];
         $builder->register(RouteDescriber::class, RouteDescriber::class)
             ->setArguments([$openapi['firewalls'], new Reference(RequestReader::class), new Reference(ResponseWriter::class)])
@@ -125,6 +127,7 @@ final class AssertBundle extends AbstractBundle
                 $openapi['openapi'],
                 $openapi['security_schemes'],
                 $openapi['servers'],
+                $openapi['base'],
             ])
             ->addTag('console.command')
         ;

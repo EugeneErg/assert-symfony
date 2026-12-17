@@ -39,6 +39,7 @@ final class DocumentCommand extends Command
      * @param list<array{url: string, description?: null|string}> $servers         where the API is served
      * @param string                                              $openapi         the version of OpenAPI: "3.0", "3.1", "3.2" or
      *                                                                             a full one, "3.1.1"
+     * @param null|string                                         $base            an older document the routes are laid into
      */
     public function __construct(
         private readonly RouterInterface $router,
@@ -49,6 +50,7 @@ final class DocumentCommand extends Command
         private readonly string $openapi = '3.1',
         private readonly array $securitySchemes = [],
         private readonly array $servers = [],
+        private readonly ?string $base = null,
     ) {
         parent::__construct();
     }
@@ -59,6 +61,7 @@ final class DocumentCommand extends Command
         $this
             ->addArgument('path', InputArgument::OPTIONAL, 'The file of the document, JSON or YAML by its name', $this->path)
             ->addOption('check', null, InputOption::VALUE_NONE, 'Only check the file is current: fails when it is not')
+            ->addOption('base', null, InputOption::VALUE_REQUIRED, 'An older document, JSON or YAML, the routes are laid into', $this->base)
         ;
     }
 
@@ -90,12 +93,31 @@ final class DocumentCommand extends Command
             $io->warning($warning);
         }
 
+        /** @var null|string $base an option of a value */
+        $base = $input->getOption('base');
+
+        try {
+            $merged = $base === null || $base === '' ? null : (new BaseDocument($base))->merge($document, $file->path);
+        } catch (RuntimeException $exception) { // MergeException among them
+            $io->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        foreach ($merged === null ? [] : $merged->warnings as $warning) {
+            $io->warning($warning);
+        }
+
+        if ($merged !== null && $merged->replaced !== []) {
+            $io->note(\sprintf('The routes replace %d of the base %s%s', \count($merged->replaced), $base, $output->isVerbose() ? ': ' . implode(', ', $merged->replaced) : ' (-v lists them).'));
+        }
+
         foreach ($document->unexpressed as $unexpressed) {
             $io->note(\sprintf('The document does not say %s of %s: %s', $unexpressed->rule, $unexpressed->path, $unexpressed->reason));
         }
 
         if ($input->getOption('check') === true) {
-            if ($file->isCurrent($document->openapi)) {
+            if ($file->isCurrent($merged ?? $document->openapi)) {
                 $io->success(\sprintf('%s is the document of the routes.', $file->path));
 
                 return self::SUCCESS;
@@ -106,7 +128,7 @@ final class DocumentCommand extends Command
             return self::FAILURE;
         }
 
-        $file->write($document->openapi);
+        $file->write($merged ?? $document->openapi);
         $io->success(\sprintf('%s is written: %d routes.', $file->path, \count($described->routes)));
 
         return self::SUCCESS;

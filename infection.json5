@@ -14,6 +14,14 @@
         // the tests have both the bridge and the console: an application without one of them cannot be made here
         "LogicalOr": {
             "ignore": ["EugeneErg\\AssertSymfony\\AssertBundle::loadExtension"]
+        },
+        // the YAML of a base is read by ext-yaml, or by symfony/yaml without it: the tests have symfony/yaml and not
+        // ext-yaml, so the arm of ext-yaml and the one of neither cannot be told apart here
+        "MatchArmRemoval": {
+            "ignore": ["EugeneErg\\AssertSymfony\\OpenApi\\BaseDocument::merge::44"]
+        },
+        "LogicalAnd": {
+            "ignore": ["EugeneErg\\AssertSymfony\\OpenApi\\BaseDocument::merge::47"]
         }
     },
     "minMsi": 100,
