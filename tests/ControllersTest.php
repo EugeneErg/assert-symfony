@@ -9,6 +9,7 @@ use Closure;
 use EugeneErg\AssertHttp\Attributes\Responds;
 use EugeneErg\AssertHttp\Problems\Error;
 use EugeneErg\AssertHttp\Problems\Problem;
+use EugeneErg\AssertSymfony\Http\Action;
 use EugeneErg\AssertSymfony\Http\ProblemException;
 use EugeneErg\AssertSymfony\Http\ProblemListener;
 use EugeneErg\AssertSymfony\Http\Reply;
@@ -54,6 +55,7 @@ use Throwable;
 #[UsesClass(ResponseWriter::class)]
 #[UsesClass(Paths::class)]
 #[UsesClass(Violations::class)]
+#[CoversClass(Action::class)]
 final class ControllersTest extends TestCase
 {
     /**
@@ -130,6 +132,76 @@ final class ControllersTest extends TestCase
         (new ReplyListener())($event);
 
         self::assertNull($event->getResponse());
+    }
+
+    /**
+     * @param callable(): mixed $controller
+     *
+     * @throws LogicException
+     */
+    #[DataProvider('provideAReturnedObjectIsItsAnswerCases')]
+    public function testAReturnedObjectIsItsAnswer(callable $controller, mixed $result, ?int $status, ?string $content): void
+    {
+        $request = Request::create('/');
+        $listener = new ReplyListener();
+        $listener->remember(new ControllerArgumentsEvent(self::kernel(), $controller, [], $request, HttpKernelInterface::MAIN_REQUEST));
+        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, $result);
+        $listener($event);
+        $response = $event->getResponse();
+
+        self::assertSame([$status, $content], [$response?->getStatusCode(), $response?->getContent()]);
+    }
+
+    /**
+     * @return iterable<string, array{callable(): mixed, mixed, ?int, ?string}>
+     */
+    public static function provideAReturnedObjectIsItsAnswerCases(): iterable
+    {
+        $controller = new Fixtures\TypedController();
+        $line = new Fixtures\Line('A', 1);
+
+        yield 'its status' => [[$controller, 'create'], $line, 201, '{"sku":"A","qty":1}'];
+
+        yield 'invokable' => [$controller, $line, 200, '{"sku":"A","qty":1}'];
+
+        yield 'void' => [[$controller, 'delete'], null, 204, ''];
+
+        yield 'another class' => [[$controller, 'create'], new ShowOrder(1, 'r'), null, null];
+
+        yield 'nothing of a void' => [[$controller, 'delete'], $line, null, null];
+
+        yield 'a reply of the framework' => [[$controller, 'legacy'], null, null, null];
+
+        yield 'declared by #[Responds]' => [[new Fixtures\ProfileController(), 'open'], null, null, null];
+    }
+
+    public function testAnswersOnlyOfTheListener(): void
+    {
+        $request = Request::create('/');
+        $request->attributes->set('_assert_answers', ['App\View', new Responds(status: 204), new Responds(status: 205)]);
+        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, null);
+        (new ReplyListener())($event);
+
+        self::assertSame(204, $event->getResponse()?->getStatusCode());
+
+        $request->attributes->set('_assert_answers', 'App\View');
+        $event = new ViewEvent(self::kernel(), $request, HttpKernelInterface::MAIN_REQUEST, null);
+        (new ReplyListener())($event);
+
+        self::assertNull($event->getResponse());
+    }
+
+    public function testAFailureIsItsProblem(): void
+    {
+        $event = self::exception(new Fixtures\Missing('No order 7'));
+        (new ProblemListener())($event);
+        $response = $event->getResponse();
+
+        self::assertInstanceOf(Response::class, $response);
+        self::assertSame(
+            [404, 'application/problem+json', '{"title":"Not Found","status":404,"type":"about:blank","detail":"No order 7"}'],
+            [$response->getStatusCode(), $response->headers->get('Content-Type'), $response->getContent()],
+        );
     }
 
     public function testTheBundle(): void

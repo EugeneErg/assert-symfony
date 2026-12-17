@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertSymfony\OpenApi;
 
-use Closure;
 use EugeneErg\AssertHttp\Attributes\FromRequest;
+use EugeneErg\AssertHttp\Answers;
 use EugeneErg\AssertHttp\Attributes\Responds;
+use EugeneErg\AssertHttp\Failures;
+use EugeneErg\AssertHttp\Problems\Problem;
+use EugeneErg\AssertSymfony\Http\Action;
 use EugeneErg\AssertHttp\Fields;
 use EugeneErg\AssertHttp\Files;
 use EugeneErg\AssertHttp\ReadsRequests;
@@ -20,7 +23,6 @@ use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
 use LogicException;
 use ReflectionClass;
-use ReflectionFunction;
 use ReflectionFunctionAbstract;
 use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use EugeneErg\AssertHttp\Problems\Failure;
 
 /**
  * The routes of Symfony described for the document of OpenAPI. A route is described when its controller declares
@@ -66,9 +69,11 @@ final readonly class RouteDescriber
         $errors = [];
 
         foreach ($routes->all() as $name => $route) {
-            $controller = self::controller($route->getDefault('_controller'));
+            $controller = Action::of($route->getDefault('_controller'));
 
-            if ($controller === null || Responds::of($controller) === []) {
+            $answers = $controller === null ? [] : Answers::of($controller, Action::REPLIES);
+
+            if ($controller === null || $answers === []) {
                 continue;
             }
 
@@ -95,7 +100,7 @@ final readonly class RouteDescriber
                     $request = self::request($controller),
                     $request !== null && Files::taken($request) ? ['multipart/form-data'] : array_values(array_diff($this->reader->consumes(), ['multipart/form-data'])),
                     self::requirements($route, $path),
-                    $this->responses($controller),
+                    $this->responses($answers, Failures::of($controller)),
                     $access,
                     tags: $controller instanceof ReflectionMethod ? [preg_replace('{Controller$}', '', $controller->getDeclaringClass()->getShortName()) ?? ''] : [],
                     summary: $docblock->summary,
@@ -109,28 +114,6 @@ final readonly class RouteDescriber
         }
 
         return new Described($described, $warnings);
-    }
-
-    /**
-     * The method or closure a route calls: "Class::method", an invokable "Class", [Class, method] or a closure.
-     */
-    private static function controller(mixed $controller): ?ReflectionFunctionAbstract
-    {
-        if ($controller instanceof Closure) {
-            return new ReflectionFunction($controller); // @phpstan-ignore missingType.checkedException (a closure)
-        }
-
-        if (\is_string($controller)) {
-            $controller = str_contains($controller, '::') ? explode('::', $controller, 2) : [$controller, '__invoke'];
-        }
-
-        $class = \is_array($controller) ? ($controller[0] ?? null) : null;
-        $method = \is_array($controller) ? ($controller[1] ?? null) : null;
-        $class = \is_object($class) ? $class::class : $class;
-
-        return \is_string($class) && \is_string($method) && method_exists($class, $method)
-            ? new ReflectionMethod($class, $method) // @phpstan-ignore missingType.checkedException (a method that exists)
-            : null;
     }
 
     /**
@@ -192,14 +175,27 @@ final readonly class RouteDescriber
     }
 
     /**
+     * The answers of a controller, and a Problem for each status its failures have.
+     *
+     * @param list<Responds>              $answers
+     * @param list<class-string<Failure>> $failures
+     *
      * @return list<ResponseDescription>
+     *
+     * @throws LogicException a failure without its status
      */
-    private function responses(ReflectionFunctionAbstract $controller): array
+    private function responses(array $answers, array $failures): array
     {
-        return array_map(
+        $responses = array_map(
             fn(Responds $responds): ResponseDescription => new ResponseDescription($responds->status, $responds->class, $responds->class === null ? null : $this->writer->produces()),
-            Responds::of($controller),
+            $answers,
         );
+
+        foreach (array_unique(array_map(Failures::status(...), $failures)) as $status) {
+            $responses[] = new ResponseDescription($status, Problem::class, 'application/problem+json');
+        }
+
+        return $responses;
     }
 
     /**

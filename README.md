@@ -93,11 +93,28 @@ public function show(ShowOrder $query): Reply
 
 A violation is answered with a 422, a body not in its format with a 400, both as a `Problem` of eugene-erg/assert-http in `application/problem+json` (RFC 9457): `errors` of `{in, pointer, code, detail}`, as `{"in": "path", "pointer": "/id", "code": "greaterThan", "detail": "path.id must be greater than 0"}`. The bundle writes only these, by its `ProblemException` (whose previous is the `ValidationFailedException` of the validator): other exceptions, `#[MapRequestPayload]` among them, are left as the application writes them.
 
+A controller may also return the data itself: its return type is what it answers, and `#[Status]` of eugene-erg/assert-http (on the class of the data, or on the method) is the code, 200 by default, 204 for `void`:
+
+```php
+/** @throws OrderNotFound */
+#[Route('/orders', methods: ['POST'])]
+#[Status(201)]
+public function create(NewOrder $order): OrderView
+{
+    return $this->orders->create($order);
+}
+
+#[Status(404)]
+final class OrderNotFound extends FailureException {}   // thrown as new OrderNotFound('No order 7')
+```
+
+A `Failure` thrown (a `FailureException`, or any exception of the interface) is answered with its `Problem` in `application/problem+json`, the status by its `#[Status]`; the `@throws` of the controller put it in the document. A controller of a nullable class of its data (`?OrderView`) is a `LogicException`: null answers nothing, return `void` or declare `#[Responds]`. A `Response`, a `Reply` or `mixed` returned are Symfony's as before.
+
 A controller declares what it answers with `#[Responds(OrderView::class, 201)]` of eugene-erg/assert-http, as many as it has; in debug (`kernel.debug`: dev and the tests) a `Reply` none of them declares is a `LogicException`, so the document of the route says what it answers. A closure controller declares the same way: `#[Responds(OrderView::class)] fn(ShowOrder $query) => new Reply(...)`. The bundle registers a `RequestReader` and a `ResponseWriter` as services: replace them to read your own formats or write another.
 
 ## The routes for the document of OpenAPI
 
-With eugene-erg/assert-open-api, `OpenApi\RouteDescriber` describes the routes whose controllers declare `#[Responds]`, for the bridge to make the operations of the document of:
+With eugene-erg/assert-open-api, `OpenApi\RouteDescriber` describes the routes whose controllers declare `#[Responds]` or return a class of their data (or `void`), for the bridge to make the operations of the document of:
 
 ```php
 $described = (new RouteDescriber(firewalls: ['^/api' => 'bearer']))->describe($router->getRouteCollection());
@@ -105,7 +122,7 @@ $described->routes;     // list of RouteDescription
 $described->warnings;   // a route of any method, a granted route no firewall takes
 ```
 
-A route of optional variables at its end (`/blog/{page}` with a default) is one path each, `/blog/{page}` and `/blog`, of one name; an important variable (`{!page}`) is not optional. The patterns of the variables go to the requirements, HEAD beside GET is left out, the tag is the controller without `Controller`. The request class is the argument of `#[FromRequest]`; its body is read in what the `RequestReader` consumes, or in multipart/form-data when it takes files. `#[IsGranted]` of the method and its class gives the access in the scheme of the first firewall whose pattern takes the path: `ROLE_*` are its roles, a permission of a voter or an expression may deny, `PUBLIC_ACCESS` leaves it open. A route granted where no firewall given takes its path is an error, not a route described as open: the document would lie. The summary and the description of an operation are the first paragraph of the PHPDoc of its controller and the paragraphs after it.
+A route of optional variables at its end (`/blog/{page}` with a default) is one path each, `/blog/{page}` and `/blog`, of one name; an important variable (`{!page}`) is not optional. The patterns of the variables go to the requirements, HEAD beside GET is left out, the tag is the controller without `Controller`. The request class is the argument of `#[FromRequest]`; its body is read in what the `RequestReader` consumes, or in multipart/form-data when it takes files. `#[IsGranted]` of the method and its class gives the access in the scheme of the first firewall whose pattern takes the path: `ROLE_*` are its roles, a permission of a voter or an expression may deny, `PUBLIC_ACCESS` leaves it open. A route granted where no firewall given takes its path is an error, not a route described as open: the document would lie. Each status of the failures in the `@throws` of a controller is a response of a `Problem` in `application/problem+json`. The summary and the description of an operation are the first paragraph of the PHPDoc of its controller and the paragraphs after it.
 
 ### The document in the repository
 

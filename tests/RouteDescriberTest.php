@@ -11,6 +11,7 @@ use EugeneErg\AssertOpenApi\Http\Access;
 use EugeneErg\AssertOpenApi\Http\Requirement;
 use EugeneErg\AssertOpenApi\Http\ResponseDescription;
 use EugeneErg\AssertOpenApi\Http\RouteDescription;
+use EugeneErg\AssertSymfony\Http\Action;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
 use EugeneErg\AssertSymfony\OpenApi\Described;
@@ -19,6 +20,9 @@ use EugeneErg\AssertSymfony\Tests\Fixtures\AdminController;
 use EugeneErg\AssertSymfony\Tests\Fixtures\OrderController;
 use EugeneErg\AssertSymfony\Tests\Fixtures\ProfileController;
 use EugeneErg\AssertSymfony\Tests\Fixtures\ShowOrder;
+use EugeneErg\AssertSymfony\Tests\Fixtures\Line;
+use EugeneErg\AssertSymfony\Tests\Fixtures\TypedController;
+use EugeneErg\AssertHttp\Problems\Problem;
 use EugeneErg\AssertSymfony\Tests\Fixtures\Upload;
 use EugeneErg\AssertHttp\Input;
 use EugeneErg\AssertHttp\ReadsRequests;
@@ -37,6 +41,7 @@ use Symfony\Component\Routing\RouteCollection;
 #[CoversClass(Described::class)]
 #[CoversClass(RequestReader::class)]
 #[CoversClass(ResponseWriter::class)]
+#[CoversClass(Action::class)]
 final class RouteDescriberTest extends TestCase
 {
     private const array CONSUMES = ['application/json', 'application/x-www-form-urlencoded'];
@@ -210,6 +215,34 @@ final class RouteDescriberTest extends TestCase
         self::assertSame(
             [['Shows the profile.', 'Of the user signed in.'], [null, null]],
             array_map(static fn(RouteDescription $route): array => [$route->summary, $route->description], $described->routes),
+        );
+    }
+
+    public function testAnswersOfTheReturnTypeAndFailuresOfThrows(): void
+    {
+        $described = self::describe([
+            'show' => new Route('/show', ['_controller' => TypedController::class . '::show'], methods: ['GET']),
+            'create' => new Route('/create', ['_controller' => [TypedController::class, 'create']], methods: ['POST']),
+            'delete' => new Route('/delete', ['_controller' => TypedController::class . '::delete'], methods: ['DELETE']),
+            'invokable' => new Route('/invokable', ['_controller' => new TypedController()], methods: ['GET']),
+            'legacy' => new Route('/legacy', ['_controller' => TypedController::class . '::legacy'], methods: ['GET']),
+        ]);
+
+        self::assertEquals(
+            [
+                'show' => [
+                    new ResponseDescription(200, Line::class, 'application/json'),
+                    new ResponseDescription(404, Problem::class, 'application/problem+json'),
+                    new ResponseDescription(409, Problem::class, 'application/problem+json'),
+                ],
+                'create' => [new ResponseDescription(201, Line::class, 'application/json')],
+                'delete' => [new ResponseDescription(204)],
+                'invokable' => [new ResponseDescription(200, Line::class, 'application/json')],
+            ],
+            array_combine(
+                array_map(static fn(RouteDescription $route): string => (string) $route->name, $described->routes),
+                array_map(static fn(RouteDescription $route): array => $route->responses, $described->routes),
+            ),
         );
     }
 
