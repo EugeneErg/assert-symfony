@@ -13,6 +13,7 @@ use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
 use EugeneErg\AssertSymfony\OpenApi\DocumentCommand;
 use EugeneErg\AssertSymfony\OpenApi\RouteDescriber;
 use Override;
+use RuntimeException;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -40,6 +41,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *             openapi: '3.1'
  *             security_schemes: { bearer: { type: bearer, format: JWT } }
  *             firewalls: { '^/api': bearer }
+ *             servers: [{ url: 'https://api.example.com', description: Production }]
  */
 final class AssertBundle extends AbstractBundle
 {
@@ -65,6 +67,9 @@ final class AssertBundle extends AbstractBundle
         ;
     }
 
+    /**
+     * @throws RuntimeException a tree the builder refuses, never this one
+     */
     #[Override]
     public function configure(DefinitionConfigurator $definition): void
     {
@@ -79,6 +84,15 @@ final class AssertBundle extends AbstractBundle
             ->scalarNode('openapi')->defaultValue('3.1')->end()
             ->arrayNode('security_schemes')->useAttributeAsKey('name')->variablePrototype()->end()->end()
             ->arrayNode('firewalls')->useAttributeAsKey('pattern')->scalarPrototype()->end()->end()
+            ->arrayNode('servers')
+            ->arrayPrototype()
+            ->beforeNormalization()->ifString()->then(static fn(string $url): array => ['url' => $url])->end()
+            ->children()
+            ->scalarNode('url')->isRequired()->cannotBeEmpty()->end()
+            ->scalarNode('description')->defaultNull()->end()
+            ->end()
+            ->end()
+            ->end()
             ->end()
             ->end()
             ->end()
@@ -96,7 +110,7 @@ final class AssertBundle extends AbstractBundle
             return;
         }
 
-        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>}} $config as configure() makes it */
+        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>, servers: list<array{url: string, description: null|string}>}} $config as configure() makes it */
         $openapi = $config['openapi'];
         $builder->register(RouteDescriber::class, RouteDescriber::class)
             ->setArguments([$openapi['firewalls'], new Reference(RequestReader::class), new Reference(ResponseWriter::class)])
@@ -110,6 +124,7 @@ final class AssertBundle extends AbstractBundle
                 $openapi['version'],
                 $openapi['openapi'],
                 $openapi['security_schemes'],
+                $openapi['servers'],
             ])
             ->addTag('console.command')
         ;

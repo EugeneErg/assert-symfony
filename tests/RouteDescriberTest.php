@@ -172,7 +172,6 @@ final class RouteDescriberTest extends TestCase
             'open' => new Route('/api/open', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
             'public then a role' => new Route('/api/both', ['_controller' => ProfileController::class . '::publicThenRole'], methods: ['GET']),
             'admin' => new Route('/admin/roles', ['_controller' => AdminController::class . '::roles'], methods: ['POST']),
-            'nowhere' => new Route('/nowhere', ['_controller' => AdminController::class . '::roles'], methods: ['POST']),
         ];
         $described = (new RouteDescriber(['^/admin' => 'session', '^/api' => 'bearer']))->describe(self::collection($routes));
 
@@ -183,9 +182,35 @@ final class RouteDescriberTest extends TestCase
             null,
             new Access([new Requirement('bearer', ['ROLE_USER'])]),
             new Access([new Requirement('session', ['ROLE_ADMIN', 'ROLE_EDITOR'])]),
-            null,
         ], array_map(static fn(RouteDescription $route): ?Access => $route->access, $described->routes));
-        self::assertSame(['The route nowhere is granted by #[IsGranted], and no firewall given takes its path /nowhere: it is described as open.'], $described->warnings);
+        self::assertSame([], $described->warnings);
+    }
+
+    public function testGrantedWhereNoFirewallTakes(): void
+    {
+        $this->expectExceptionObject(new LogicException(
+            "The route nowhere is granted by #[IsGranted], and no firewall given takes its path /nowhere: give the firewall its security scheme.\n"
+            . 'The route elsewhere is granted by #[IsGranted], and no firewall given takes its path /elsewhere: give the firewall its security scheme.',
+        ));
+
+        (new RouteDescriber(['^/api' => 'bearer']))->describe(self::collection([
+            'nowhere' => new Route('/nowhere', ['_controller' => AdminController::class . '::roles'], methods: ['POST']),
+            'open' => new Route('/api/open', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+            'elsewhere' => new Route('/elsewhere', ['_controller' => AdminController::class . '::voter'], methods: ['POST']),
+        ]));
+    }
+
+    public function testTheSummaryAndTheDescription(): void
+    {
+        $described = self::describe([
+            'documented' => new Route('/documented', ['_controller' => ProfileController::class . '::documented'], methods: ['GET']),
+            'open' => new Route('/open', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+        ]);
+
+        self::assertSame(
+            [['Shows the profile.', 'Of the user signed in.'], [null, null]],
+            array_map(static fn(RouteDescription $route): array => [$route->summary, $route->description], $described->routes),
+        );
     }
 
     /**

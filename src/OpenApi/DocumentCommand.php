@@ -8,8 +8,11 @@ use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
 use EugeneErg\AssertOpenApi\Http\DocumentFile;
 use EugeneErg\AssertOpenApi\Http\SecuritySchemes;
 use EugeneErg\OpenApi\Info;
+use EugeneErg\OpenApi\Servers;
+use EugeneErg\OpenApi\Servers\Server;
 use EugeneErg\OpenApi\Version;
 use InvalidArgumentException;
+use LogicException;
 use Override;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -32,9 +35,10 @@ use Symfony\Component\Routing\RouterInterface;
 final class DocumentCommand extends Command
 {
     /**
-     * @param array<string, array<string, mixed>> $securitySchemes as SecuritySchemes::of() takes them
-     * @param string                              $openapi         the version of OpenAPI: "3.0", "3.1", "3.2" or
-     *                                                             a full one, "3.1.1"
+     * @param array<string, array<string, mixed>>                 $securitySchemes as SecuritySchemes::of() takes them
+     * @param list<array{url: string, description?: null|string}> $servers         where the API is served
+     * @param string                                              $openapi         the version of OpenAPI: "3.0", "3.1", "3.2" or
+     *                                                                             a full one, "3.1.1"
      */
     public function __construct(
         private readonly RouterInterface $router,
@@ -44,6 +48,7 @@ final class DocumentCommand extends Command
         private readonly string $version = '1.0.0',
         private readonly string $openapi = '3.1',
         private readonly array $securitySchemes = [],
+        private readonly array $servers = [],
     ) {
         parent::__construct();
     }
@@ -60,13 +65,22 @@ final class DocumentCommand extends Command
     /**
      * @throws InvalidArgumentException a version of OpenAPI or a security scheme the configuration has wrong
      * @throws RuntimeException         a file that cannot be written
+     * @throws LogicException           routes granted where no firewall given takes them
      */
     #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
         $described = $this->describer->describe($this->router->getRouteCollection());
-        $document = (new DocumentBuilder(new Info($this->title, $this->version), SecuritySchemes::of($this->securitySchemes), self::version($this->openapi)))->build($described->routes);
+        $document = (new DocumentBuilder(
+            new Info($this->title, $this->version),
+            SecuritySchemes::of($this->securitySchemes),
+            self::version($this->openapi),
+            servers: $this->servers === [] ? null : new Servers(...array_map(
+                static fn(array $server): Server => new Server($server['url'], $server['description'] ?? null),
+                $this->servers,
+            )),
+        ))->build($described->routes);
 
         /** @var string $path an argument of a default */
         $path = $input->getArgument('path');

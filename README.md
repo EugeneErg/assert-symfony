@@ -105,7 +105,7 @@ $described->routes;     // list of RouteDescription
 $described->warnings;   // a route of any method, a granted route no firewall takes
 ```
 
-A route of optional variables at its end (`/blog/{page}` with a default) is one path each, `/blog/{page}` and `/blog`, of one name; an important variable (`{!page}`) is not optional. The patterns of the variables go to the requirements, HEAD beside GET is left out, the tag is the controller without `Controller`. The request class is the argument of `#[FromRequest]`; its body is read in what the `RequestReader` consumes, or in multipart/form-data when it takes files. `#[IsGranted]` of the method and its class gives the access in the scheme of the first firewall whose pattern takes the path: `ROLE_*` are its roles, a permission of a voter or an expression may deny, `PUBLIC_ACCESS` leaves it open.
+A route of optional variables at its end (`/blog/{page}` with a default) is one path each, `/blog/{page}` and `/blog`, of one name; an important variable (`{!page}`) is not optional. The patterns of the variables go to the requirements, HEAD beside GET is left out, the tag is the controller without `Controller`. The request class is the argument of `#[FromRequest]`; its body is read in what the `RequestReader` consumes, or in multipart/form-data when it takes files. `#[IsGranted]` of the method and its class gives the access in the scheme of the first firewall whose pattern takes the path: `ROLE_*` are its roles, a permission of a voter or an expression may deny, `PUBLIC_ACCESS` leaves it open. A route granted where no firewall given takes its path is an error, not a route described as open: the document would lie. The summary and the description of an operation are the first paragraph of the PHPDoc of its controller and the paragraphs after it.
 
 ### The document in the repository
 
@@ -122,6 +122,8 @@ assert:
             bearer: { type: bearer, format: JWT }   # basic, apiKey (name, in), openIdConnect (url)
         firewalls:
             '^/api': bearer
+        servers:
+            - { url: 'https://api.example.com', description: Production }   # or just the url
 ```
 
 It prints the warnings of the routes and the rules the document is looser than. Commit the file, so a change of the API shows in the review; in CI, `bin/console assert:openapi --check` fails while the file is behind the code.
