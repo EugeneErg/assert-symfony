@@ -49,7 +49,7 @@ final readonly class ReplyListener
 
         if ($this->check && \is_array($responds)) {
             [$name, $route] = [$attributes->get('_controller'), $attributes->get('_route')];
-            self::declared($reply, array_filter($responds, static fn(mixed $item): bool => $item instanceof Responds), match (true) {
+            Responds::check(array_filter($responds, static fn(mixed $item): bool => $item instanceof Responds), $reply->data, $reply->status, match (true) {
                 \is_string($name) => $name,
                 \is_string($route) => 'The controller of the route ' . $route,
                 default => 'The controller',
@@ -57,28 +57,5 @@ final readonly class ReplyListener
         }
 
         $event->setResponse($this->writer->write(Output::of($reply->data), $reply->status));
-    }
-
-    /**
-     * @param array<Responds> $responds
-     *
-     * @throws LogicException a Reply none of them declares
-     */
-    private static function declared(Reply $reply, array $responds, string $controller): void
-    {
-        foreach ($responds as $declared) {
-            if ($declared->status === $reply->status && $declared->class !== null && $reply->data instanceof $declared->class) {
-                return;
-            }
-        }
-
-        throw new LogicException(\sprintf(
-            '%s answered %s with %d, which no #[Responds] of it declares: add #[Responds(%s::class, %d)].',
-            $controller,
-            $reply->data::class,
-            $reply->status,
-            $reply->data::class,
-            $reply->status,
-        ));
     }
 }
