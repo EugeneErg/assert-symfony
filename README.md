@@ -95,6 +95,18 @@ A violation is answered with a 422, a body not in its format with a 400, both as
 
 A controller declares what it answers with `#[Responds(OrderView::class, 201)]` of eugene-erg/assert-http, as many as it has; in debug (`kernel.debug`: dev and the tests) a `Reply` none of them declares is a `LogicException`, so the document of the route says what it answers. A closure controller declares the same way: `#[Responds(OrderView::class)] fn(ShowOrder $query) => new Reply(...)`. The bundle registers a `RequestReader` and a `ResponseWriter` as services: replace them to read your own formats or write another.
 
+## The routes for the document of OpenAPI
+
+With eugene-erg/assert-open-api, `OpenApi\RouteDescriber` describes the routes whose controllers declare `#[Responds]`, for the bridge to make the operations of the document of:
+
+```php
+$described = (new RouteDescriber(firewalls: ['^/api' => 'bearer']))->describe($router->getRouteCollection());
+$described->routes;     // list of RouteDescription
+$described->warnings;   // a route of any method, a granted route no firewall takes
+```
+
+A route of optional variables at its end (`/blog/{page}` with a default) is one path each, `/blog/{page}` and `/blog`, of one name; an important variable (`{!page}`) is not optional. The patterns of the variables go to the requirements, HEAD beside GET is left out, the tag is the controller without `Controller`. The request class is the argument of `#[FromRequest]`; its body is read in what the `RequestReader` consumes, or in multipart/form-data when it takes files. `#[IsGranted]` of the method and its class gives the access in the scheme of the first firewall whose pattern takes the path: `ROLE_*` are its roles, a permission of a voter or an expression may deny, `PUBLIC_ACCESS` leaves it open.
+
 ## Messages
 
 The messages are those of Assert, in English; the translator of the validator gets them as they are. For other languages, translate the violations with [eugene-erg/assert-icu-i18n-translator](https://github.com/EugeneErg/assert-icu-i18n-translator).

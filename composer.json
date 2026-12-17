@@ -17,7 +17,8 @@
         "symfony/validator": "^7.0 || ^8.0"
     },
     "require-dev": {
-        "eugene-erg/assert-http": "^0.5.2",
+        "eugene-erg/assert-http": "^0.6",
+        "eugene-erg/assert-open-api": "^0.9.1",
         "friendsofphp/php-cs-fixer": "^3.95",
         "infection/infection": "^0.31",
         "phpstan/extension-installer": "^1.4",
@@ -32,11 +33,14 @@
         "symfony/http-client": "^7.0 || ^8.0",
         "symfony/http-client-contracts": "^3.0",
         "symfony/http-foundation": "^7.0 || ^8.0",
-        "symfony/http-kernel": "^7.0 || ^8.0"
+        "symfony/http-kernel": "^7.0 || ^8.0",
+        "symfony/routing": "^7.0 || ^8.0",
+        "symfony/security-http": "^7.0 || ^8.0"
     },
     "suggest": {
-        "eugene-erg/assert-icu-i18n-translator": "for the messages in the language of the request",
         "eugene-erg/assert-http": "requests and responses of Symfony and its HttpClient read and written by the attributes of a class",
+        "eugene-erg/assert-icu-i18n-translator": "for the messages in the language of the request",
+        "eugene-erg/assert-open-api": "RouteDescriber: the routes of the application described for the document of OpenAPI",
         "symfony/http-kernel": "AssertBundle (with symfony/config, as every application of Symfony has): classes of #[FromRequest] as arguments of controllers, a Reply as their response"
     },
     "autoload": {
