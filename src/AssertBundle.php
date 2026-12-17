@@ -86,7 +86,7 @@ final class AssertBundle extends AbstractBundle
     }
 
     /**
-     * @param array{openapi: array{path: string, title: string, version: string, openapi: string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>}} $config
+     * @param array<array-key, mixed> $config
      */
     #[Override]
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
@@ -96,6 +96,7 @@ final class AssertBundle extends AbstractBundle
             return;
         }
 
+        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>}} $config as configure() makes it */
         $openapi = $config['openapi'];
         $builder->register(RouteDescriber::class, RouteDescriber::class)
             ->setArguments([$openapi['firewalls'], new Reference(RequestReader::class), new Reference(ResponseWriter::class)])

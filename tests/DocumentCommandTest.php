@@ -51,7 +51,9 @@ final class DocumentCommandTest extends TestCase
     #[Override]
     protected function tearDown(): void
     {
-        foreach (glob($this->directory . '/*') ?: [] as $file) {
+        $files = glob($this->directory . '/*');
+
+        foreach ($files === false ? [] : $files as $file) {
             unlink($file);
         }
 
