@@ -46,6 +46,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *             firewalls: { '^/api': bearer }
  *             servers: [{ url: 'https://api.example.com', description: Production }]
  *             base: '%kernel.project_dir%/legacy.json'   # an older document the routes are laid into
+ *             examples: false                    # an example of each pattern of a string: it is a promise
  */
 final class AssertBundle extends AbstractBundle
 {
@@ -87,6 +88,7 @@ final class AssertBundle extends AbstractBundle
             ->scalarNode('version')->defaultValue('1.0.0')->end()
             ->scalarNode('openapi')->defaultValue('3.1')->end()
             ->scalarNode('base')->defaultNull()->end()
+            ->booleanNode('examples')->defaultFalse()->end()
             ->arrayNode('security_schemes')->useAttributeAsKey('name')->variablePrototype()->end()->end()
             ->arrayNode('firewalls')->useAttributeAsKey('pattern')->scalarPrototype()->end()->end()
             ->arrayNode('servers')
@@ -115,7 +117,7 @@ final class AssertBundle extends AbstractBundle
             return;
         }
 
-        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, base: null|string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>, servers: list<array{url: string, description: null|string}>}} $config as configure() makes it */
+        /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, base: null|string, examples: bool, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>, servers: list<array{url: string, description: null|string}>}} $config as configure() makes it */
         $openapi = $config['openapi'];
         $builder->register(RouteDescriber::class, RouteDescriber::class)
             ->setArguments([
@@ -139,6 +141,7 @@ final class AssertBundle extends AbstractBundle
                 $openapi['security_schemes'],
                 $openapi['servers'],
                 $openapi['base'],
+                $openapi['examples'],
             ])
             ->addTag('console.command')
         ;

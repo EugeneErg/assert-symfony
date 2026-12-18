@@ -40,6 +40,7 @@ final class DocumentCommand extends Command
      * @param string                                              $openapi         the version of OpenAPI: "3.0", "3.1", "3.2" or
      *                                                                             a full one, "3.1.1"
      * @param null|string                                         $base            an older document the routes are laid into
+     * @param bool                                                $examples        an example of each pattern of a string
      */
     public function __construct(
         private readonly RouterInterface $router,
@@ -51,6 +52,7 @@ final class DocumentCommand extends Command
         private readonly array $securitySchemes = [],
         private readonly array $servers = [],
         private readonly ?string $base = null,
+        private readonly bool $examples = false,
     ) {
         parent::__construct();
     }
@@ -83,6 +85,7 @@ final class DocumentCommand extends Command
                 static fn(array $server): Server => new Server($server['url'], $server['description'] ?? null),
                 $this->servers,
             )),
+            examples: $this->examples,
         ))->build($described->routes);
 
         /** @var string $path an argument of a default */

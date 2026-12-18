@@ -18,7 +18,7 @@
     },
     "require-dev": {
         "eugene-erg/assert-http": "^0.8",
-        "eugene-erg/assert-open-api": "^0.16",
+        "eugene-erg/assert-open-api": "^0.17",
         "friendsofphp/php-cs-fixer": "^3.95",
         "infection/infection": "^0.31",
         "phpstan/extension-installer": "^1.4",
