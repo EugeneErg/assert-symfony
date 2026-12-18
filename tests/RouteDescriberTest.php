@@ -42,6 +42,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
+use ArrayObject;
 
 /**
  * @internal
@@ -236,6 +237,7 @@ final class RouteDescriberTest extends TestCase
         ];
         $described = (new RouteDescriber(['^/api' => 'bearer'], rules: $rules))->describe(self::collection($routes));
 
+        self::assertSame(['The route internal lets in otherwise from addresses inside (access_control by ips): its description says so, its security is what a caller from outside meets.'], $described->warnings);
         self::assertEquals([
             'admin' => new Access([new Requirement('bearer', ['ROLE_ADMIN']), new Requirement('bearer', ['ROLE_OWNER'])]),
             'admin and granted' => new Access([new Requirement('bearer', ['ROLE_ADMIN', 'ROLE_EDITOR']), new Requirement('bearer', ['ROLE_OWNER', 'ROLE_ADMIN', 'ROLE_EDITOR'])]),
@@ -254,6 +256,44 @@ final class RouteDescriberTest extends TestCase
             array_map(static fn(RouteDescription $route): string => (string) $route->name, array_values(array_filter($described->routes, static fn(RouteDescription $route): bool => $route->name !== 'order or orders'))),
             array_map(static fn(RouteDescription $route): ?Access => $route->access, array_values(array_filter($described->routes, static fn(RouteDescription $route): bool => $route->name !== 'order or orders'))),
         ));
+    }
+
+    public function testAccessControlInside(): void
+    {
+        $rules = new AccessRules(self::map([
+            ['^/open', ['PUBLIC_ACCESS'], 'ips' => ['127.0.0.1', '10.0.0.0/8']],
+            ['^/ops', ['ROLE_OPS', new ArrayObject()], 'ips' => ['192.168.0.0/16', 'fd00::/8']],
+            ['^/ops', ['ROLE_ADMIN']],
+            ['^/hosted', ['ROLE_A'], 'ips' => ['10.0.0.0/8'], 'host' => '^a\.example\.com$'],
+            ['^/outside', ['ROLE_OUT'], 'ips' => ['203.0.113.0/24']],
+            ['^/two', ['PUBLIC_ACCESS'], 'ips' => ['10.0.0.0/8']],
+            ['^/two', ['ROLE_OPS'], 'ips' => ['192.168.0.0/16']],
+        ]), ['a.example.com', 'b.example.com']);
+        $routes = [
+            'open' => new Route('/open', ['_controller' => ProfileController::class . '::documented'], methods: ['GET']),
+            'ops' => new Route('/ops', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+            'hosted' => new Route('/hosted', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+            'outside' => new Route('/outside', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+            'none' => new Route('/none', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+            'two' => new Route('/two', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+        ];
+        $described = (new RouteDescriber(['^/' => 'bearer'], rules: $rules))->describe(self::collection($routes));
+
+        self::assertSame(
+            [
+                'open' => "Of the user signed in.\n\nCalled from an address inside (127.0.0.1, 10.0.0.1): access_control lets in anyone.",
+                'ops' => 'Called from an address inside (192.168.0.1, fd00::1): access_control lets in a caller of ROLE_OPS or an expression.',
+                'hosted' => 'Called from an address inside (10.0.0.1): access_control lets in as the host, the scheme, the path or the method is.',
+                'outside' => 'Called from an address inside (127.0.0.1, 10.0.0.1, 172.16.0.1, 192.168.0.1, ::1, fd00::1): no rule of access_control takes it.',
+                'none' => null,
+                'two' => "Called from an address inside (10.0.0.1): access_control lets in anyone.\n\nCalled from an address inside (192.168.0.1): access_control lets in a caller of ROLE_OPS.",
+            ],
+            array_combine(
+                array_map(static fn(RouteDescription $route): string => (string) $route->name, $described->routes),
+                array_map(static fn(RouteDescription $route): ?string => $route->description, $described->routes),
+            ),
+        );
+        self::assertCount(5, $described->warnings);
     }
 
     public function testAccessControlOfNoServers(): void
@@ -357,7 +397,7 @@ final class RouteDescriberTest extends TestCase
     /**
      * An access map as security.yaml makes it of its access_control.
      *
-     * @param list<array{0: string, 1: list<string>, host?: string, ips?: list<string>, methods?: list<string>, schemes?: list<string>, route?: string}> $rules
+     * @param list<array{0: string, 1: list<mixed>, host?: string, ips?: list<string>, methods?: list<string>, schemes?: list<string>, route?: string}> $rules
      */
     private static function map(array $rules): AccessMap
     {
