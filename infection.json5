@@ -11,11 +11,14 @@
     "tmpDir": "var/infection",
     "mutators": {
         "@default": true,
+        // ext-yaml or symfony/yaml: the two decoders read a document alike, so which is taken is not seen in it
+        "global-ignoreSourceCodeByRegex": [".*YamlDecoder::isAvailable\\(\\).*"],
         // the tests have both the bridge and the console: an application without one of them cannot be made here
         "LogicalOr": {
             "ignore": ["EugeneErg\\AssertSymfony\\AssertBundle::loadExtension"]
         },
-        // the YAML of a base is read by symfony/yaml, or by ext-yaml without it: the tests have symfony/yaml
+        // the YAML of a base is read by ext-yaml, or by symfony/yaml without it: the tests and CI have both, the decoder
+        // over symfony/yaml is tested on its own
         "MatchArmRemoval": {
             "ignore": ["EugeneErg\\AssertSymfony\\OpenApi\\BaseDocument::merge::44"]
         }

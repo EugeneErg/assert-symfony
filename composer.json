@@ -37,7 +37,8 @@
         "symfony/http-kernel": "^7.0 || ^8.0",
         "symfony/routing": "^7.0 || ^8.0",
         "symfony/security-http": "^7.0 || ^8.0",
-        "symfony/yaml": "^7.0 || ^8.0"
+        "symfony/yaml": "^7.0 || ^8.0",
+        "eugene-erg/open-api": "^2.2.1"
     },
     "suggest": {
         "eugene-erg/assert-http": "requests and responses of Symfony and its HttpClient read and written by the attributes of a class",
@@ -79,5 +80,8 @@
             "@test",
             "@infection"
         ]
+    },
+    "conflict": {
+        "eugene-erg/open-api": "<2.2.1"
     }
 }
