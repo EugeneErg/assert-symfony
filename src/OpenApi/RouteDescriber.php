@@ -96,6 +96,11 @@ final readonly class RouteDescriber
 
             $access = $this->access($route, $controller, $name, $errors);
             $docblock = Docblock::of($controller);
+            $inside = $this->inside($route, $name);
+
+            if ($inside !== []) {
+                $warnings[] = \sprintf('The route %s lets in otherwise from addresses inside (access_control by ips): its description says so, its security is what a caller from outside meets.', $name);
+            }
 
             foreach (self::paths($route) as $path) {
                 $described[] = new RouteDescription(
@@ -109,7 +114,7 @@ final readonly class RouteDescriber
                     $access,
                     tags: $controller instanceof ReflectionMethod ? [preg_replace('{Controller$}', '', $controller->getDeclaringClass()->getShortName()) ?? ''] : [],
                     summary: $docblock->summary,
-                    description: $docblock->description,
+                    description: $docblock->description === null && $inside === [] ? null : implode("\n\n", array_filter([$docblock->description, ...$inside], \is_string(...))),
                 );
             }
         }
@@ -258,6 +263,20 @@ final readonly class RouteDescriber
         $errors[] = \sprintf('The route %s is let in by its security (access_control, #[IsGranted]), and no firewall given takes its path %s: give the firewall its security scheme.', $name, $route->getPath());
 
         return null;
+    }
+
+    /**
+     * What access_control lets in from addresses inside, in words: none of a route its rule is an error of.
+     *
+     * @return list<string>
+     */
+    private function inside(Route $route, string $name): array
+    {
+        try {
+            return $this->rules->inside($route, $name, self::paths($route));
+        } catch (LogicException) {
+            return [];
+        }
     }
 
     /**
