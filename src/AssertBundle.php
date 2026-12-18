@@ -10,7 +10,10 @@ use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\RequestValueResolver;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
 use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
+use EugeneErg\AssertSymfony\OpenApi\AccessRules;
 use EugeneErg\AssertSymfony\OpenApi\DocumentCommand;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Definition;
 use EugeneErg\AssertSymfony\OpenApi\RouteDescriber;
 use Override;
 use RuntimeException;
@@ -115,7 +118,15 @@ final class AssertBundle extends AbstractBundle
         /** @var array{openapi: array{path: string, title: string, version: string, openapi: string, base: null|string, security_schemes: array<string, array<string, mixed>>, firewalls: array<string, string>, servers: list<array{url: string, description: null|string}>}} $config as configure() makes it */
         $openapi = $config['openapi'];
         $builder->register(RouteDescriber::class, RouteDescriber::class)
-            ->setArguments([$openapi['firewalls'], new Reference(RequestReader::class), new Reference(ResponseWriter::class)])
+            ->setArguments([
+                $openapi['firewalls'],
+                new Reference(RequestReader::class),
+                new Reference(ResponseWriter::class),
+                new Definition(AccessRules::class, [
+                    new Reference('security.access_map', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    array_values(array_filter(array_map(static fn(array $server): mixed => parse_url($server['url'], PHP_URL_HOST), $openapi['servers']), is_string(...))),
+                ]),
+            ])
         ;
         $builder->register(DocumentCommand::class, DocumentCommand::class)
             ->setArguments([

@@ -12,6 +12,15 @@ use EugeneErg\AssertOpenApi\Http\Requirement;
 use EugeneErg\AssertOpenApi\Http\ResponseDescription;
 use EugeneErg\AssertOpenApi\Http\RouteDescription;
 use EugeneErg\AssertSymfony\Http\Action;
+use EugeneErg\AssertSymfony\OpenApi\AccessRules;
+use Symfony\Component\HttpFoundation\ChainRequestMatcher;
+use Symfony\Component\HttpFoundation\RequestMatcher\AttributesRequestMatcher;
+use Symfony\Component\HttpFoundation\RequestMatcher\HostRequestMatcher;
+use Symfony\Component\HttpFoundation\RequestMatcher\IpsRequestMatcher;
+use Symfony\Component\HttpFoundation\RequestMatcher\MethodRequestMatcher;
+use Symfony\Component\HttpFoundation\RequestMatcher\PathRequestMatcher;
+use Symfony\Component\HttpFoundation\RequestMatcher\SchemeRequestMatcher;
+use Symfony\Component\Security\Http\AccessMap;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
 use EugeneErg\AssertSymfony\OpenApi\Described;
@@ -42,6 +51,7 @@ use Symfony\Component\Routing\RouteCollection;
 #[CoversClass(RequestReader::class)]
 #[CoversClass(ResponseWriter::class)]
 #[CoversClass(Action::class)]
+#[CoversClass(AccessRules::class)]
 final class RouteDescriberTest extends TestCase
 {
     private const array CONSUMES = ['application/json', 'application/x-www-form-urlencoded'];
@@ -191,11 +201,109 @@ final class RouteDescriberTest extends TestCase
         self::assertSame([], $described->warnings);
     }
 
+    public function testAccessControl(): void
+    {
+        $rules = new AccessRules(self::map([
+            ['^/api/admin', ['ROLE_ADMIN', 'ROLE_OWNER']],
+            ['^/api/me', ['IS_AUTHENTICATED_FULLY']],
+            ['^/api/voter', ['POST_EDIT']],
+            ['^/api/mixed', ['ROLE_ADMIN', 'IS_AUTHENTICATED_FULLY']],
+            ['^/api/pub', ['PUBLIC_ACCESS']],
+            ['^/api/orders/\d+$', ['ROLE_CLERK']],
+            ['^/api/hosted', ['ROLE_HOST'], 'host' => '^api\.example\.com$'],
+            ['^/api/routed', ['ROLE_ROUTED'], 'route' => 'routed'],
+            ['^/api/voted', ['POST_EDIT', 'ROLE_A']],
+            ['^/api/internal', ['PUBLIC_ACCESS'], 'ips' => ['127.0.0.1', '10.0.0.0/8']],
+            ['^/api/internal', ['ROLE_ADMIN']],
+            ['^/api/served', ['ROLE_SERVED'], 'host' => '^api\.example\.com$'],
+        ]), ['api.example.com']);
+        $open = ['_controller' => ProfileController::class . '::open'];
+        $routes = [
+            'admin' => new Route('/api/admin', $open, methods: ['GET']),
+            'admin and granted' => new Route('/api/admin/roles', ['_controller' => AdminController::class . '::roles'], methods: ['POST']),
+            'me' => new Route('/api/me', $open, methods: ['GET']),
+            'voter' => new Route('/api/voter', $open, methods: ['GET']),
+            'mixed' => new Route('/api/mixed', $open, methods: ['GET']),
+            'public and granted' => new Route('/api/pub', ['_controller' => AdminController::class . '::roles'], methods: ['POST']),
+            'order' => new Route('/api/orders/{id}', $open, requirements: ['id' => '\d+'], methods: ['GET']),
+            'order or orders' => new Route('/api/orders/{!id}', $open + ['id' => 1], requirements: ['id' => '\d+'], methods: ['GET']),
+            'hosted' => new Route('/api/hosted', $open, host: 'api.example.com', methods: ['GET']),
+            'routed' => new Route('/api/routed', $open, methods: ['GET']),
+            'voted' => new Route('/api/voted', $open, methods: ['GET']),
+            'internal' => new Route('/api/internal', $open, methods: ['GET']),
+            'served' => new Route('/api/served', $open, methods: ['GET']),
+            'open' => new Route('/api/open', $open, methods: ['GET']),
+        ];
+        $described = (new RouteDescriber(['^/api' => 'bearer'], rules: $rules))->describe(self::collection($routes));
+
+        self::assertEquals([
+            'admin' => new Access([new Requirement('bearer', ['ROLE_ADMIN']), new Requirement('bearer', ['ROLE_OWNER'])]),
+            'admin and granted' => new Access([new Requirement('bearer', ['ROLE_ADMIN', 'ROLE_EDITOR']), new Requirement('bearer', ['ROLE_OWNER', 'ROLE_ADMIN', 'ROLE_EDITOR'])]),
+            'me' => new Access([new Requirement('bearer')]),
+            'voter' => new Access([new Requirement('bearer')], true),
+            'mixed' => new Access([new Requirement('bearer')]),
+            'public and granted' => new Access([new Requirement('bearer', ['ROLE_ADMIN', 'ROLE_EDITOR'])]),
+            'order' => new Access([new Requirement('bearer', ['ROLE_CLERK'])]),
+            'hosted' => new Access([new Requirement('bearer', ['ROLE_HOST'])]),
+            'routed' => new Access([new Requirement('bearer', ['ROLE_ROUTED'])]),
+            'voted' => new Access([new Requirement('bearer')], true),
+            'internal' => new Access([new Requirement('bearer', ['ROLE_ADMIN'])]),
+            'served' => new Access([new Requirement('bearer', ['ROLE_SERVED'])]),
+            'open' => null,
+        ], array_combine(
+            array_map(static fn(RouteDescription $route): string => (string) $route->name, array_values(array_filter($described->routes, static fn(RouteDescription $route): bool => $route->name !== 'order or orders'))),
+            array_map(static fn(RouteDescription $route): ?Access => $route->access, array_values(array_filter($described->routes, static fn(RouteDescription $route): bool => $route->name !== 'order or orders'))),
+        ));
+    }
+
+    public function testAccessControlOfNoServers(): void
+    {
+        $described = (new RouteDescriber(['^/' => 'bearer'], rules: new AccessRules(self::map([['^/x', ['ROLE_X']]]))))->describe(self::collection([
+            'x' => new Route('/x', ['_controller' => ProfileController::class . '::open'], methods: ['GET']),
+        ]));
+
+        self::assertEquals(new Access([new Requirement('bearer', ['ROLE_X'])]), $described->routes[0]->access ?? null);
+    }
+
+    public function testAccessControlOfWhoCallsFromWhere(): void
+    {
+        $rules = new AccessRules(self::map([
+            ['^/hosted', ['ROLE_HOST'], 'host' => '^api\.example\.com$'],
+            ['^/posted', ['ROLE_POSTER'], 'methods' => ['POST']],
+            ['^/secure', ['ROLE_SECURE'], 'schemes' => ['https']],
+            ['^/orders$', ['ROLE_ORDERS']],
+        ]), ['www.example.com', 'api.example.com']);
+        $open = ['_controller' => ProfileController::class . '::open'];
+
+        $expected = implode("\n", [
+            'The access_control of the route hosted depends on the host, the scheme, the path or the method it is called by: the document cannot say who is let in. Give it one rule, or #[IsGranted] on its controller and a rule of PUBLIC_ACCESS.',
+            'The access_control of the route posted depends on the host, the scheme, the path or the method it is called by: the document cannot say who is let in. Give it one rule, or #[IsGranted] on its controller and a rule of PUBLIC_ACCESS.',
+            'The access_control of the route secure depends on the host, the scheme, the path or the method it is called by: the document cannot say who is let in. Give it one rule, or #[IsGranted] on its controller and a rule of PUBLIC_ACCESS.',
+            'The access_control of the route orders depends on the host, the scheme, the path or the method it is called by: the document cannot say who is let in. Give it one rule, or #[IsGranted] on its controller and a rule of PUBLIC_ACCESS.',
+            'The route odd has {code} of [x]{3}, which no value of a request asked takes: give it one of 1, a, a1, 00000000-0000-0000-0000-000000000000, A, a-1, 2026-01-01, or let access_control not tell its paths apart.',
+        ]);
+
+        // a route of an error is not described further: odd, granted, is taken by no firewall
+        try {
+            (new RouteDescriber(['^/(?!odd)' => 'bearer'], rules: $rules))->describe(self::collection([
+                'internal' => new Route('/internal', $open, methods: ['GET']),
+                'hosted' => new Route('/hosted', $open, methods: ['GET']),
+                'posted' => new Route('/posted', $open, methods: ['GET', 'POST']),
+                'secure' => new Route('/secure', $open, methods: ['GET']),
+                'orders' => new Route('/orders/{page}', $open + ['page' => 1], methods: ['GET']),
+                'odd' => new Route('/odd/{code}', ['_controller' => AdminController::class . '::roles'], requirements: ['code' => '[x]{3}'], methods: ['POST']),
+            ]));
+            self::fail('Described.');
+        } catch (LogicException $exception) {
+            self::assertSame($expected, $exception->getMessage());
+        }
+    }
+
     public function testGrantedWhereNoFirewallTakes(): void
     {
         $this->expectExceptionObject(new LogicException(
-            "The route nowhere is granted by #[IsGranted], and no firewall given takes its path /nowhere: give the firewall its security scheme.\n"
-            . 'The route elsewhere is granted by #[IsGranted], and no firewall given takes its path /elsewhere: give the firewall its security scheme.',
+            "The route nowhere is let in by its security (access_control, #[IsGranted]), and no firewall given takes its path /nowhere: give the firewall its security scheme.\n"
+            . 'The route elsewhere is let in by its security (access_control, #[IsGranted]), and no firewall given takes its path /elsewhere: give the firewall its security scheme.',
         ));
 
         (new RouteDescriber(['^/api' => 'bearer']))->describe(self::collection([
@@ -244,6 +352,29 @@ final class RouteDescriberTest extends TestCase
                 array_map(static fn(RouteDescription $route): array => $route->responses, $described->routes),
             ),
         );
+    }
+
+    /**
+     * An access map as security.yaml makes it of its access_control.
+     *
+     * @param list<array{0: string, 1: list<string>, host?: string, ips?: list<string>, methods?: list<string>, schemes?: list<string>, route?: string}> $rules
+     */
+    private static function map(array $rules): AccessMap
+    {
+        $map = new AccessMap();
+
+        foreach ($rules as $rule) {
+            $map->add(new ChainRequestMatcher(array_filter([
+                new PathRequestMatcher($rule[0]),
+                isset($rule['host']) ? new HostRequestMatcher($rule['host']) : null,
+                isset($rule['ips']) ? new IpsRequestMatcher($rule['ips']) : null,
+                isset($rule['methods']) ? new MethodRequestMatcher($rule['methods']) : null,
+                isset($rule['schemes']) ? new SchemeRequestMatcher($rule['schemes']) : null,
+                isset($rule['route']) ? new AttributesRequestMatcher(['_route' => $rule['route']]) : null,
+            ])), $rule[1]);
+        }
+
+        return $map;
     }
 
     /**
