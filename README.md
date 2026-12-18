@@ -142,6 +142,7 @@ assert:
         servers:
             - { url: 'https://api.example.com', description: Production }   # or just the url
         base: '%kernel.project_dir%/legacy.json'    # an older document, see below; null by default
+        examples: false                             # an example of each pattern (eugene-erg/regular-expression): a promise to readers, so off by default
 ```
 
 It prints the warnings of the routes and the rules the document is looser than. Commit the file, so a change of the API shows in the review; in CI, `bin/console assert:openapi --check` fails while the file is behind the code.

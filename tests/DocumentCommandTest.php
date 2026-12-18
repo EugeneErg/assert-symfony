@@ -12,6 +12,7 @@ use EugeneErg\AssertSymfony\OpenApi\Described;
 use EugeneErg\AssertSymfony\OpenApi\DocumentCommand;
 use EugeneErg\AssertSymfony\OpenApi\RouteDescriber;
 use EugeneErg\AssertSymfony\Tests\Fixtures\AccountController;
+use EugeneErg\AssertSymfony\Tests\Fixtures\TypedController;
 use EugeneErg\AssertSymfony\Tests\Fixtures\AdminController;
 use InvalidArgumentException;
 use Override;
@@ -123,6 +124,17 @@ final class DocumentCommandTest extends TestCase
         self::assertSame(1, $tester->execute(['--check' => true]));
         self::assertStringContainsString('openapi.json is not the document of the routes: run bin/console assert:openapi and commit it.', self::text($tester));
         self::assertSame('{}', file_get_contents($path));
+    }
+
+    public function testExamplesWhenAsked(): void
+    {
+        $routes = ['line' => new Route('/api/line', ['_controller' => TypedController::class . '::create'], methods: ['POST'])];
+        $path = $this->directory . '/openapi.json';
+
+        self::assertSame(0, (new CommandTester(self::command($path, routes: $routes)))->execute([]));
+        self::assertStringNotContainsString('"examples"', (string) file_get_contents($path));
+        self::assertSame(0, (new CommandTester(self::command($path, routes: $routes, examples: true)))->execute([]));
+        self::assertStringContainsString('"examples": [ "A" ]', (string) preg_replace('{\s+}', ' ', (string) file_get_contents($path)));
     }
 
     /**
@@ -255,7 +267,7 @@ final class DocumentCommandTest extends TestCase
         $container = self::load([]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), '%kernel.project_dir%/openapi.json', 'API', '1.0.0', '3.1', [], [], null],
+            [new Reference('router'), new Reference(RouteDescriber::class), '%kernel.project_dir%/openapi.json', 'API', '1.0.0', '3.1', [], [], null, false],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['console.command' => [[]]], $container->getDefinition(DocumentCommand::class)->getTags());
@@ -273,10 +285,11 @@ final class DocumentCommandTest extends TestCase
             'firewalls' => ['^/api' => 'bearer'],
             'servers' => ['https://api.example.com', '/v1', ['url' => 'https://staging.example.com', 'description' => 'Staging']],
             'base' => 'docs/legacy.json',
+            'examples' => true,
         ]]]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => '/v1', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']], 'docs/legacy.json'],
+            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => '/v1', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']], 'docs/legacy.json', true],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['^/api' => 'bearer'], $container->getDefinition(RouteDescriber::class)->getArgument(0));
@@ -314,7 +327,7 @@ final class DocumentCommandTest extends TestCase
      * @param null|array<string, Route>                                $routes
      * @param null|list<array{url: string, description?: null|string}> $servers
      */
-    private static function command(string $path, string $openapi = '3.1', ?array $routes = null, ?array $servers = null, ?string $base = null): DocumentCommand
+    private static function command(string $path, string $openapi = '3.1', ?array $routes = null, ?array $servers = null, ?string $base = null, bool $examples = false): DocumentCommand
     {
         $collection = new RouteCollection();
 
@@ -335,6 +348,8 @@ final class DocumentCommandTest extends TestCase
             ['bearer' => ['type' => 'bearer']],
             $servers ?? [['url' => 'https://api.example.com'], ['url' => 'https://staging.example.com', 'description' => 'Staging']],
             $base,
+            // by default, without it: an example is asked for
+            ...($examples ? [true] : []),
         );
     }
 
