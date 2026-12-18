@@ -67,10 +67,17 @@ final class RouteDescriberTest extends TestCase
             'order_show',
             ShowOrder::class,
             self::CONSUMES,
-            ['id' => '\d+'],
+            ['id' => '{^(?:\d+)$}sD'],
             [new ResponseDescription(201, ShowOrder::class, 'application/json'), new ResponseDescription(404)],
             tags: ['Order'],
         )], []), $described);
+    }
+
+    public function testARequirementOfAUtf8Route(): void
+    {
+        $described = self::describe(['r' => new Route('/x/{id}', ['_controller' => ProfileController::class], ['id' => '\w+'], ['utf8' => true], methods: ['GET'])]);
+
+        self::assertSame([['id' => '{^(?:\w+)$}sDu']], array_map(static fn(RouteDescription $route): array => $route->requirements, $described->routes));
     }
 
     public function testOptionalVariablesAtTheEnd(): void
@@ -78,7 +85,7 @@ final class RouteDescriberTest extends TestCase
         $described = self::describe(['blog' => new Route('/blog/{page}.{_format}', ['_controller' => ProfileController::class, 'page' => 1, '_format' => 'json'], ['page' => '\d+', '_format' => 'json|xml'], methods: ['GET'])]);
 
         self::assertSame(
-            [['/blog/{page}.{_format}', ['page' => '\d+', '_format' => 'json|xml']], ['/blog/{page}', ['page' => '\d+']], ['/blog', []]],
+            [['/blog/{page}.{_format}', ['page' => '{^(?:\d+)$}sD', '_format' => '{^(?:json|xml)$}sD']], ['/blog/{page}', ['page' => '{^(?:\d+)$}sD']], ['/blog', []]],
             array_map(static fn(RouteDescription $route): array => [$route->path, $route->requirements], $described->routes),
         );
         self::assertSame(['blog', 'blog', 'blog'], array_map(static fn(RouteDescription $route): ?string => $route->name, $described->routes));
@@ -99,7 +106,7 @@ final class RouteDescriberTest extends TestCase
     {
         $described = self::describe(['r' => new Route('/x/{pid}/{ids}/{id}', ['_controller' => ProfileController::class, 'id' => 1], ['pid' => 'a', 'ids' => 'b', 'id' => 'c'], methods: ['GET'])]);
 
-        self::assertSame([['pid' => 'a', 'ids' => 'b', 'id' => 'c'], ['pid' => 'a', 'ids' => 'b']], array_map(static fn(RouteDescription $route): array => $route->requirements, $described->routes));
+        self::assertSame([['pid' => '{^(?:a)$}sD', 'ids' => '{^(?:b)$}sD', 'id' => '{^(?:c)$}sD'], ['pid' => '{^(?:a)$}sD', 'ids' => '{^(?:b)$}sD']], array_map(static fn(RouteDescription $route): array => $route->requirements, $described->routes));
     }
 
     public function testTheMultipartOfAReaderOnlyForFiles(): void

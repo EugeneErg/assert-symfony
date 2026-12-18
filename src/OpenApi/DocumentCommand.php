@@ -116,6 +116,10 @@ final class DocumentCommand extends Command
             $io->note(\sprintf('The document does not say %s of %s: %s', $unexpressed->rule, $unexpressed->path, $unexpressed->reason));
         }
 
+        foreach ($document->notes as $note) {
+            $io->warning(\sprintf('The %s of %s is worth a second look: %s', $note->rule, $note->path, $note->message));
+        }
+
         if ($input->getOption('check') === true) {
             if ($file->isCurrent($merged ?? $document->openapi)) {
                 $io->success(\sprintf('%s is the document of the routes.', $file->path));

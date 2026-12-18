@@ -128,6 +128,19 @@ final class DocumentCommandTest extends TestCase
     /**
      * @throws RuntimeException
      */
+    public function testANoteOfAPattern(): void
+    {
+        // @phpstan-ignore regularExpression.framework.redos (a pattern of ReDoS is what is tested)
+        $route = new Route('/api/account/{id}', ['_controller' => AccountController::class . '::show'], ['id' => '(a+)+b'], methods: ['GET']);
+        $tester = new CommandTester(self::command($this->directory . '/openapi.json', routes: ['account' => $route]));
+
+        self::assertSame(0, $tester->execute([]));
+        self::assertStringContainsString('The requirement of path.id is worth a second look:', self::text($tester));
+    }
+
+    /**
+     * @throws RuntimeException
+     */
     public function testLaidIntoABase(): void
     {
         $path = $this->directory . '/openapi.json';
