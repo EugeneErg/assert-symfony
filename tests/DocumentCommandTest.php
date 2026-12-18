@@ -21,6 +21,9 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\OutputInterface;
 use EugeneErg\AssertSymfony\OpenApi\BaseDocument;
+use EugeneErg\AssertSymfony\OpenApi\AccessRules;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Exception\OutOfBoundsException;
@@ -44,6 +47,7 @@ use EugeneErg\AssertSymfony\OpenApi\YamlDecoder;
 #[UsesClass(RequestReader::class)]
 #[UsesClass(ResponseWriter::class)]
 #[UsesClass(ReplyListener::class)]
+#[UsesClass(AccessRules::class)]
 #[CoversClass(BaseDocument::class)]
 #[CoversClass(YamlDecoder::class)]
 final class DocumentCommandTest extends TestCase
@@ -242,7 +246,10 @@ final class DocumentCommandTest extends TestCase
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['console.command' => [[]]], $container->getDefinition(DocumentCommand::class)->getTags());
-        self::assertEquals([[], new Reference(RequestReader::class), new Reference(ResponseWriter::class)], $container->getDefinition(RouteDescriber::class)->getArguments());
+        self::assertEquals(
+            [[], new Reference(RequestReader::class), new Reference(ResponseWriter::class), new Definition(AccessRules::class, [new Reference('security.access_map', ContainerInterface::NULL_ON_INVALID_REFERENCE), []])],
+            $container->getDefinition(RouteDescriber::class)->getArguments(),
+        );
 
         $container = self::load([['openapi' => [
             'path' => 'docs/api.yaml',
@@ -251,15 +258,20 @@ final class DocumentCommandTest extends TestCase
             'openapi' => '3.0',
             'security_schemes' => ['bearer' => ['type' => 'bearer', 'format' => 'JWT']],
             'firewalls' => ['^/api' => 'bearer'],
-            'servers' => ['https://api.example.com', ['url' => 'https://staging.example.com', 'description' => 'Staging']],
+            'servers' => ['https://api.example.com', '/v1', ['url' => 'https://staging.example.com', 'description' => 'Staging']],
             'base' => 'docs/legacy.json',
         ]]]);
 
         self::assertEquals(
-            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']], 'docs/legacy.json'],
+            [new Reference('router'), new Reference(RouteDescriber::class), 'docs/api.yaml', 'Shop', '2.0', '3.0', ['bearer' => ['type' => 'bearer', 'format' => 'JWT']], [['url' => 'https://api.example.com', 'description' => null], ['url' => '/v1', 'description' => null], ['url' => 'https://staging.example.com', 'description' => 'Staging']], 'docs/legacy.json'],
             $container->getDefinition(DocumentCommand::class)->getArguments(),
         );
         self::assertSame(['^/api' => 'bearer'], $container->getDefinition(RouteDescriber::class)->getArgument(0));
+
+        /** @var Definition $rules a definition the bundle gives */
+        $rules = $container->getDefinition(RouteDescriber::class)->getArgument(3);
+
+        self::assertSame(['api.example.com', 'staging.example.com'], $rules->getArgument(1));
     }
 
     private function base(string $name, string $content): string
