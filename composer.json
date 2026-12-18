@@ -13,7 +13,7 @@
     ],
     "require": {
         "php": "^8.3",
-        "eugene-erg/assert": "^0.20",
+        "eugene-erg/assert": "^0.20 || ^0.21",
         "symfony/validator": "^7.0 || ^8.0"
     },
     "require-dev": {
