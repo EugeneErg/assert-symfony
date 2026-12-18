@@ -146,7 +146,8 @@ final readonly class RouteDescriber
     }
 
     /**
-     * The patterns of the variables of a path.
+     * The patterns of the variables of a path, whole, as the router matches them: '{^(?:\d+)$}sD', and "u" of a route
+     * of utf8 (RouteCompiler).
      *
      * @return array<string, string>
      */
@@ -159,7 +160,7 @@ final readonly class RouteDescriber
 
         foreach ($patterns as $variable => $pattern) {
             if (str_contains($path, '{' . $variable . '}')) {
-                $requirements[$variable] = $pattern;
+                $requirements[$variable] = '{^(?:' . $pattern . ')$}sD' . ($route->getOption('utf8') === true ? 'u' : '');
             }
         }
 

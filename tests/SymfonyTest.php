@@ -50,7 +50,7 @@ final class SymfonyTest extends TestCase
 
         self::assertSame([
             ['email', 'email must be an email address', 'email'],
-            ['lines[0].sku', 'lines[0].sku must match "/^[A-Z]+$/"', 'matchesRegularExpression'],
+            ['lines[0].sku', 'lines[0].sku must match "/^[A-Z]+$/"', 'regex'],
             ['lines[1][qty]', 'lines[1].qty must be greater than 0', 'greaterThan'],
         ], self::rows($violations));
         self::assertInstanceOf(Violation::class, $violations->get(0)->getCause());
