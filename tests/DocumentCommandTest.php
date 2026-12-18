@@ -348,7 +348,8 @@ final class DocumentCommandTest extends TestCase
             ['bearer' => ['type' => 'bearer']],
             $servers ?? [['url' => 'https://api.example.com'], ['url' => 'https://staging.example.com', 'description' => 'Staging']],
             $base,
-            $examples,
+            // by default, without it: an example is asked for
+            ...($examples ? [true] : []),
         );
     }
 
