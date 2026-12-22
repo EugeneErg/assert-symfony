@@ -19,12 +19,14 @@
     ],
     "require": {
         "php": "^8.3",
-        "eugene-erg/assert": "^0.24 || ^1.0",
+        "eugene-erg/assert": "^1.3",
         "symfony/validator": "^7.0 || ^8.0"
     },
     "require-dev": {
         "eugene-erg/assert-http": "^0.8 || ^0.9",
         "eugene-erg/assert-open-api": "^0.18 || ^0.19 || ^0.20 || ^0.21 || ^0.22 || ^0.23",
+        "doctrine/orm": "^3.0",
+        "doctrine/persistence": "^3.1 || ^4.0",
         "friendsofphp/php-cs-fixer": "^3.95",
         "infection/infection": "^0.31",
         "phpstan/extension-installer": "^1.4",
@@ -50,6 +52,7 @@
         "eugene-erg/assert-http": "requests and responses of Symfony and its HttpClient read and written by the attributes of a class",
         "eugene-erg/assert-icu-i18n-translator": "for the messages in the language of the request",
         "eugene-erg/assert-open-api": "RouteDescriber and the command assert:openapi: the document of OpenAPI of the routes",
+        "doctrine/orm": "for the attributes #[Exists] and #[Unique]",
         "symfony/http-kernel": "AssertBundle (with symfony/config, as every application of Symfony has): classes of #[FromRequest] as arguments of controllers, a Reply as their response",
         "symfony/yaml": "to read a base document in YAML (assert:openapi --base) without ext-yaml"
     },

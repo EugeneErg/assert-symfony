@@ -55,6 +55,35 @@ $order = Assert::hydrate(Order::class, $data, Violations::exception($data));
 
 A failure is `ValidationFailedException`, as Symfony's own validation throws; `Violations::list()` gives the list alone.
 
+## The database
+
+Two attributes ask Doctrine what the data cannot tell, wherever the class is checked: in the validator, a form, a controller, `Assert::hydrate()`. They need `AssertBundle`.
+
+```php
+use EugeneErg\Assert\Attributes as A;
+use EugeneErg\AssertSymfony\Attributes\{Exists, Unique};
+
+final readonly class SavePage
+{
+    public function __construct(
+        #[Unique(Page::class, 'slug', except: new A\Field('id'), with: ['site' => new A\Field('siteId')])]
+        public string $slug,
+        #[Exists(Site::class)]                                          // its id
+        public int $siteId,
+        #[A\Each(new Exists(Tag::class, with: ['archived' => false]))]
+        public array $tags = [],
+        public ?int $id = null,                                         // the page being changed, or null
+    ) {}
+}
+```
+
+- **One query** for all the values of an attribute, however many lines the data has, and none when the rest of the data fails.
+- The field of an entity, or an association for the identifier of what it holds. The filters of Doctrine apply.
+- The database compares: where it does not tell `Ann@x.com` from `ann@x.com`, the address is taken. A value written otherwise than its row takes a query of its own.
+- Of two requests at a time both may find a value free: keep the unique index too.
+
+A question of your own, to another service or by a query of your own, is `Assert::known()`.
+
 ## Requests and responses
 
 With [eugene-erg/assert-http](https://github.com/EugeneErg/assert-http) (`composer require eugene-erg/assert-http`), a class reads a request of Symfony from its path, its query, its headers, its cookies and its body, and writes a response; the same for an API you call with HttpClient:
