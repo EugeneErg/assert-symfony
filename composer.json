@@ -2,7 +2,13 @@
     "name": "eugene-erg/assert-symfony",
     "description": "Rules of eugene-erg/assert in Symfony: a constraint of its validator, for its forms too, and violations as its own",
     "type": "library",
+    "homepage": "https://eugeneerg.github.io/docs/assert/packages/symfony",
     "license": "MIT",
+    "support": {
+        "docs": "https://eugeneerg.github.io/docs/assert/packages/symfony",
+        "issues": "https://github.com/EugeneErg/assert-symfony/issues",
+        "source": "https://github.com/EugeneErg/assert-symfony"
+    },
     "keywords": [
         "validation",
         "assert",
@@ -13,7 +19,7 @@
     ],
     "require": {
         "php": "^8.3",
-        "eugene-erg/assert": "^0.20 || ^0.21 || ^0.22 || ^0.23 || ^0.24",
+        "eugene-erg/assert": "^0.24 || ^1.0",
         "symfony/validator": "^7.0 || ^8.0"
     },
     "require-dev": {
