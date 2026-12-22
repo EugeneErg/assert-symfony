@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertSymfony;
 
+use Doctrine\Persistence\ManagerRegistry;
+use EugeneErg\AssertSymfony\Database\Entities;
 use EugeneErg\AssertSymfony\Http\ProblemListener;
 use EugeneErg\AssertSymfony\Http\ReplyListener;
 use EugeneErg\AssertSymfony\Http\RequestReader;
@@ -70,6 +72,25 @@ final class AssertBundle extends AbstractBundle
             ->setArguments([new Reference(ResponseWriter::class)])
             ->addTag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION])
         ;
+    }
+
+    /**
+     * #[Exists] and #[Unique] find the managers of Doctrine here: an attribute is given no service.
+     */
+    #[Override]
+    public function boot(): void
+    {
+        Entities::from(function (): ?ManagerRegistry {
+            $managers = $this->container?->get('doctrine', ContainerInterface::NULL_ON_INVALID_REFERENCE);
+
+            return $managers instanceof ManagerRegistry ? $managers : null;
+        });
+    }
+
+    #[Override]
+    public function shutdown(): void
+    {
+        Entities::from(null);
     }
 
     /**
