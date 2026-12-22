@@ -158,3 +158,7 @@ The messages are those of Assert, in English; the translator of the validator ge
 ```bash
 composer check   # code style, PHPStan at max, tests, 100% of mutants killed
 ```
+
+## License
+
+[MIT](LICENSE)
