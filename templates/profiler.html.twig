@@ -1,0 +1,114 @@
+{% extends '@WebProfiler/Profiler/layout.html.twig' %}
+
+{% block toolbar %}
+    {% if collector.checks > 0 %}
+        {% set status = collector.failed > 0 ? 'yellow' : '' %}
+        {% set icon %}
+            {{ include('@Assert/icon.svg') }}
+            <span class="sf-toolbar-value">{{ collector.failed ?: collector.checks }}</span>
+        {% endset %}
+        {% set text %}
+            <div class="sf-toolbar-info-piece">
+                <b>Checks of Assert</b>
+                <span class="sf-toolbar-status">{{ collector.checks }}</span>
+            </div>
+            <div class="sf-toolbar-info-piece">
+                <b>Failed</b>
+                <span class="sf-toolbar-status {{- collector.failed > 0 ? ' sf-toolbar-status-yellow' }}">{{ collector.failed }}</span>
+            </div>
+            <div class="sf-toolbar-info-piece">
+                <b>Time</b>
+                <span>{{ '%.2f'|format(collector.milliseconds) }} ms</span>
+            </div>
+        {% endset %}
+        {{ include('@WebProfiler/Profiler/toolbar_item.html.twig', {link: profiler_url, status: status}) }}
+    {% endif %}
+{% endblock %}
+
+{% block menu %}
+    <span class="label {{- collector.failed > 0 ? ' label-status-warning' }} {{- collector.checks == 0 ? ' disabled' }}">
+        <span class="icon">{{ include('@Assert/icon.svg') }}</span>
+        <strong>Assert</strong>
+        {% if collector.failed > 0 %}
+            <span class="count"><span>{{ collector.failed }}</span></span>
+        {% endif %}
+    </span>
+{% endblock %}
+
+{% block panel %}
+    <h2>Checks of Assert</h2>
+
+    {% if collector.checks == 0 %}
+        <div class="empty empty-panel">
+            <p>Nothing was checked by Assert.</p>
+        </div>
+    {% else %}
+        <div class="metrics">
+            <div class="metric">
+                <span class="value">{{ collector.checks }}</span>
+                <span class="label">Checks</span>
+            </div>
+            <div class="metric">
+                <span class="value">{{ collector.failed }}</span>
+                <span class="label">Failed</span>
+            </div>
+            <div class="metric">
+                <span class="value">{{ '%.2f'|format(collector.milliseconds) }} <span class="unit">ms</span></span>
+                <span class="label">Total time</span>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Rule</th>
+                    <th>Called at</th>
+                    <th class="text-right">Checks</th>
+                    <th class="text-right">Failed</th>
+                    <th class="text-right">Time, ms</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in collector.rows %}
+                    <tr>
+                        <td class="font-normal break-long-words"><strong>{{ row.name }}</strong></td>
+                        <td class="font-normal">{{ row.file is null ? 'Symfony' : row.file|format_file(row.line) }}</td>
+                        <td class="font-normal text-right">{{ row.checks }}</td>
+                        <td class="font-normal text-right">{{ row.failed }}</td>
+                        <td class="font-normal text-right nowrap">{{ '%.2f'|format(row.milliseconds) }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% for row in collector.rows|filter(row => row.failed > 0) %}
+            <h3>{{ row.name }}</h3>
+
+            {% if row.failed > row.failures|length %}
+                <p class="help">The first {{ row.failures|length }} of {{ row.failed }} failed checks.</p>
+            {% endif %}
+
+            {% for failure in row.failures %}
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Violation</th>
+                            <th>Code</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for violation in failure.violations %}
+                            <tr>
+                                <td class="font-normal">{{ violation.message }}</td>
+                                <td class="font-normal"><code>{{ violation.code }}</code></td>
+                            </tr>
+                        {% endfor %}
+                        <tr>
+                            <td class="font-normal" colspan="2">{{ profiler_dump(failure.data, maxDepth: 2) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            {% endfor %}
+        {% endfor %}
+    {% endif %}
+{% endblock %}

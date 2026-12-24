@@ -45,6 +45,8 @@ parameters:
             # what the validator and the forms of Symfony throw tell mistakes in the code, as their own docs treat them
             - Symfony\Component\Validator\Exception\ExceptionInterface
             - Symfony\Component\Form\Exception\ExceptionInterface
+            # a service that needs itself is a mistake in the code
+            - Symfony\Component\DependencyInjection\Exception\ServiceCircularReferenceException
             # a database that does not answer, or a field an entity has not
             - Doctrine\DBAL\Exception
             - Doctrine\ORM\Exception\ORMException

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace EugeneErg\AssertSymfony;
 
 use Doctrine\Persistence\ManagerRegistry;
+use EugeneErg\Assert\Assert;
 use EugeneErg\AssertSymfony\Database\Entities;
+use EugeneErg\AssertSymfony\Profiler\Checks;
+use EugeneErg\AssertSymfony\Profiler\ProfilerPass;
 use EugeneErg\AssertSymfony\Http\ProblemListener;
 use EugeneErg\AssertSymfony\Http\ReplyListener;
 use EugeneErg\AssertSymfony\Http\RequestReader;
@@ -35,6 +38,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *     // config/bundles.php
  *     EugeneErg\AssertSymfony\AssertBundle::class => ['all' => true],
  *
+ * Where the profiler of Symfony is on, its panel "Assert" shows the checks of the request.
+ *
  * With eugene-erg/assert-open-api and symfony/console, the command assert:openapi writes the document of OpenAPI
  * of the routes, as config/packages/assert.yaml says:
  *
@@ -52,6 +57,9 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class AssertBundle extends AbstractBundle
 {
+    /** who tells the profiler of the checks, while the kernel runs with one */
+    private ?Checks $checks = null;
+
     #[Override]
     public function build(ContainerBuilder $container): void
     {
@@ -72,10 +80,13 @@ final class AssertBundle extends AbstractBundle
             ->setArguments([new Reference(ResponseWriter::class)])
             ->addTag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION])
         ;
+        // before the pass of FrameworkBundle, which takes the collectors there are
+        $container->addCompilerPass(new ProfilerPass(), priority: 10);
     }
 
     /**
-     * #[Exists] and #[Unique] find the managers of Doctrine here: an attribute is given no service.
+     * #[Exists] and #[Unique] find the managers of Doctrine here: an attribute is given no service. And the checks are
+     * told to the profiler, where there is one.
      */
     #[Override]
     public function boot(): void
@@ -85,12 +96,24 @@ final class AssertBundle extends AbstractBundle
 
             return $managers instanceof ManagerRegistry ? $managers : null;
         });
+
+        $checks = $this->container?->get(Checks::class, ContainerInterface::NULL_ON_INVALID_REFERENCE);
+
+        if ($checks instanceof Checks) {
+            $this->checks = $checks;
+            $checks->before = Assert::observe($checks);
+        }
     }
 
     #[Override]
     public function shutdown(): void
     {
         Entities::from(null);
+
+        if ($this->checks !== null) {
+            Assert::observe($this->checks->before);
+            $this->checks = null;
+        }
     }
 
     /**

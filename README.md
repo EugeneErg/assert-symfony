@@ -141,6 +141,16 @@ A `Failure` thrown (a `FailureException`, or any exception of the interface) is 
 
 A controller declares what it answers with `#[Responds(OrderView::class, 201)]` of eugene-erg/assert-http, as many as it has; in debug (`kernel.debug`: dev and the tests) a `Reply` none of them declares is a `LogicException`, so the document of the route says what it answers. A closure controller declares the same way: `#[Responds(OrderView::class)] fn(ShowOrder $query) => new Reply(...)`. The bundle registers a `RequestReader` and a `ResponseWriter` as services: replace them to read your own formats or write another.
 
+## The profiler
+
+With `AssertBundle` and the profiler of Symfony on, the panel **Assert** shows every check of a request, whoever made it: the validator, an argument of a controller, `Assert::hydrate()` in a service.
+
+- Each rule with the line of your code that called it, how many times, how many failed, and the time.
+- The first ten failed checks of each: the violations with their codes, and the data. As with the forms of Symfony, what a user typed is kept in the profile, so keep the profiler out of production.
+- The toolbar shows the number of failed checks, or of all when none has. A command run with `--profile` has the panel too.
+
+The time of `#[Exists]` and `#[Unique]` includes their queries. A check by `Assert::compile($rule)->closure()` is not seen: it is the check with nothing around it. Where there is no profiler, nothing watches and nothing is slower.
+
 ## The routes for the document of OpenAPI
 
 With eugene-erg/assert-open-api, `OpenApi\RouteDescriber` describes the routes whose controllers declare `#[Responds]` or return a class of their data (or `void`), for the bridge to make the operations of the document of:
