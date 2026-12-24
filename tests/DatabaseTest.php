@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertSymfony\Tests;
 
+use ReflectionException;
 use ReflectionFunction;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
@@ -255,6 +256,8 @@ final class DatabaseTest extends TestCase
 
     /**
      * A plain parameter, of a constructor or of a method that reads a value, has rules too.
+     *
+     * @throws ReflectionException
      */
     public function testTheAttributesOnAParameter(): void
     {
