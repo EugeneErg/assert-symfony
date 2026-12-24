@@ -110,7 +110,7 @@ final class ControllersTest extends TestCase
             self::fail('a body not of JSON');
         } catch (ProblemException $exception) {
             self::assertSame(400, $exception->getStatusCode());
-            self::assertEquals(Problem::unreadable('Not JSON: Syntax error'), $exception->problem);
+            self::assertEquals(Problem::unreadable(self::notJson()), $exception->problem);
             self::assertInstanceOf(UnreadableInput::class, $exception->getPrevious());
         }
     }
@@ -396,5 +396,15 @@ final class ControllersTest extends TestCase
                 return new Response();
             }
         };
+    }
+
+    /**
+     * In the words of PHP: since 8.6 they tell the place too.
+     */
+    private static function notJson(): string
+    {
+        json_decode('{');
+
+        return 'Not JSON: ' . json_last_error_msg();
     }
 }

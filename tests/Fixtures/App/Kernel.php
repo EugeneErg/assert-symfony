@@ -12,7 +12,6 @@ use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\TwigBundle\TwigBundle;
 use Symfony\Bundle\WebProfilerBundle\WebProfilerBundle;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
-use Symfony\Component\HttpKernel\Bundle\BundleInterface;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
@@ -29,7 +28,7 @@ final class Kernel extends BaseKernel
     }
 
     /**
-     * @return iterable<BundleInterface>
+     * @return list<AssertBundle|FrameworkBundle|TwigBundle|WebProfilerBundle>
      */
     #[Override]
     public function registerBundles(): iterable
