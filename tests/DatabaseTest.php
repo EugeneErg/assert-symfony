@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertSymfony\Tests;
 
+use ReflectionException;
+use ReflectionFunction;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\DBAL\Types\Type;
@@ -250,5 +252,21 @@ final class DatabaseTest extends TestCase
     private static function messages(array $violations): array
     {
         return array_map(static fn(Violation $violation): string => $violation->message, $violations);
+    }
+
+    /**
+     * A plain parameter, of a constructor or of a method that reads a value, has rules too.
+     *
+     * @throws ReflectionException
+     */
+    public function testTheAttributesOnAParameter(): void
+    {
+        $function = new ReflectionFunction(static fn(#[Exists(Page::class)] int $page, #[Unique(Page::class, 'slug')] string $slug): bool => true);
+
+        foreach ($function->getParameters() as $parameter) {
+            foreach ($parameter->getAttributes() as $attribute) {
+                self::assertInstanceOf(Constraint::class, $attribute->newInstance());
+            }
+        }
     }
 }

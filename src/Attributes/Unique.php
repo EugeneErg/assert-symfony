@@ -22,7 +22,7 @@ use Override;
  *     #[Unique(User::class, 'email', except: new A\Field('id'))]                // but the user of $id, being changed
  *     #[Unique(Page::class, 'slug', with: ['site' => new A\Field('siteId')])]
  */
-#[Attribute(Attribute::TARGET_PROPERTY | Attribute::IS_REPEATABLE)]
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER | Attribute::IS_REPEATABLE)]
 final readonly class Unique extends Constraint
 {
     private Search $search;
