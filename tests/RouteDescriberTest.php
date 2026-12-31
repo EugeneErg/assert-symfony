@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\RequestMatcher\SchemeRequestMatcher;
 use Symfony\Component\Security\Http\AccessMap;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
-use EugeneErg\AssertSymfony\OpenApi\Described;
+use EugeneErg\AssertOpenApi\Http\Described;
 use EugeneErg\AssertSymfony\OpenApi\RouteDescriber;
 use EugeneErg\AssertSymfony\Tests\Fixtures\AdminController;
 use EugeneErg\AssertSymfony\Tests\Fixtures\OrderController;
@@ -48,7 +48,6 @@ use ArrayObject;
  * @internal
  */
 #[CoversClass(RouteDescriber::class)]
-#[CoversClass(Described::class)]
 #[CoversClass(RequestReader::class)]
 #[CoversClass(ResponseWriter::class)]
 #[CoversClass(Action::class)]

@@ -8,7 +8,6 @@ use EugeneErg\AssertSymfony\AssertBundle;
 use EugeneErg\AssertSymfony\Http\ReplyListener;
 use EugeneErg\AssertSymfony\Http\RequestReader;
 use EugeneErg\AssertSymfony\Http\ResponseWriter;
-use EugeneErg\AssertSymfony\OpenApi\Described;
 use EugeneErg\AssertSymfony\OpenApi\DocumentCommand;
 use EugeneErg\AssertSymfony\OpenApi\RouteDescriber;
 use EugeneErg\AssertSymfony\Tests\Fixtures\AccountController;
@@ -21,7 +20,6 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\OutputInterface;
-use EugeneErg\AssertSymfony\OpenApi\BaseDocument;
 use EugeneErg\AssertSymfony\OpenApi\AccessRules;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
@@ -35,7 +33,6 @@ use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\Router;
 use EugeneErg\AssertSymfony\Http\Action;
-use EugeneErg\AssertSymfony\OpenApi\YamlDecoder;
 
 /**
  * @internal
@@ -44,13 +41,10 @@ use EugeneErg\AssertSymfony\OpenApi\YamlDecoder;
 #[CoversClass(AssertBundle::class)]
 #[UsesClass(RouteDescriber::class)]
 #[UsesClass(Action::class)]
-#[UsesClass(Described::class)]
 #[UsesClass(RequestReader::class)]
 #[UsesClass(ResponseWriter::class)]
 #[UsesClass(ReplyListener::class)]
 #[UsesClass(AccessRules::class)]
-#[CoversClass(BaseDocument::class)]
-#[CoversClass(YamlDecoder::class)]
 final class DocumentCommandTest extends TestCase
 {
     /** an older document: the route account described anew, with a schema only it needed, a path the routes have not */
