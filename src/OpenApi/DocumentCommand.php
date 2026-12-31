@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertSymfony\OpenApi;
 
+use EugeneErg\AssertOpenApi\Http\BaseDocument;
 use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
 use EugeneErg\AssertOpenApi\Http\DocumentFile;
 use EugeneErg\AssertOpenApi\Http\SecuritySchemes;
